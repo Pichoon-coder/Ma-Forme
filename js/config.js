@@ -16,7 +16,7 @@ window.APP_CONFIG = {
 
   // true  = n'importe qui ayant le lien peut créer un compte
   // false = seuls les comptes que TU crées dans Supabase peuvent se connecter
-  inscriptionOuverte: false,
+  inscriptionOuverte: true,
 
   // --- Réglages du programme sportif ----------------------------------
   // Minutes d'endurance par SEMAINE selon les recommandations
