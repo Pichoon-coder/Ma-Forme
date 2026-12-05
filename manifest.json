@@ -4,9 +4,23 @@
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f4f6f5",
-  "theme_color": "#0f766e",
+  "theme_color": "#1e1b4b",
   "icons": [
-    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icone-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
