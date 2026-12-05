@@ -112,6 +112,11 @@
           <input type="email" name="email" autocomplete="username" required>
           <label>Mot de passe</label>
           <input type="password" name="mdp" autocomplete="${mode === "inscription" ? "new-password" : "current-password"}" minlength="6" required>
+          ${mode === "inscription" ? `
+            <label>Confirme le mot de passe</label>
+            <input type="password" name="mdp2" autocomplete="new-password" minlength="6" required>
+            ${!DB.modeDemo && (C.demanderCodeInvitation ?? true) ? `<label>Code d'invitation (donné par l'administrateur)</label>
+            <input name="code" autocomplete="off" autocapitalize="characters" required>` : ""}` : ""}
           <button class="bouton">${mode === "inscription" ? "Créer mon compte" : "Se connecter"}</button>
           <p class="rouge" id="err"></p>
         </form>
@@ -124,7 +129,10 @@
       e.preventDefault();
       const f = new FormData(e.target);
       try {
-        etat.user = mode === "inscription" ? await DB.inscription(f.get("email"), f.get("mdp")) : await DB.connexion(f.get("email"), f.get("mdp"));
+        if (mode === "inscription" && f.get("mdp") !== f.get("mdp2")) throw new Error("Les deux mots de passe ne sont pas identiques.");
+        etat.user = mode === "inscription"
+          ? await DB.inscription(f.get("email").trim(), f.get("mdp"), { code_invitation: (f.get("code") || "").trim().toUpperCase() })
+          : await DB.connexion(f.get("email").trim(), f.get("mdp"));
         await chargerDonnees();
         location.hash = "#accueil"; router();
       } catch (err) { $("#err").textContent = traduireErreur(err.message); }
@@ -140,6 +148,10 @@
     if (/Invalid login/i.test(m)) return "Identifiant ou mot de passe incorrect.";
     if (/Email not confirmed/i.test(m)) return "Adresse e-mail pas encore confirmée (regarde tes e-mails).";
     if (/Signups not allowed/i.test(m)) return "Les inscriptions sont fermées : demande un compte à l'administrateur.";
+    if (/Database error saving new user|CODE_INVITATION/i.test(m)) return "Code d'invitation incorrect.";
+    if (/already registered|already exists/i.test(m)) return "Un compte existe déjà avec cette adresse : connecte-toi.";
+    if (/Password should be/i.test(m)) return "Mot de passe trop court (6 caractères minimum).";
+    if (/rate limit/i.test(m)) return "Trop de tentatives, réessaie dans quelques minutes.";
     return m;
   }
 
@@ -149,7 +161,7 @@
   function ecranAccueil() {
     const p = etat.profil, s = stats();
     const pesee = prochainePesee(), auj = aujourdhui();
-    const seance = P.seanceDuJour(p, auj, s.actuel, etat.lieuSport || p.lieu);
+    const seance = P.seanceDuJour(p, auj, s.actuel, etat.lieuSport || p.lieu, choixDuJour(auj, etat.lieuSport || p.lieu).actuel);
     const faite = etat.seances.find((x) => x.date === auj && x.terminee);
     const bg = badges(s), gagnes = bg.filter((b) => b.ok), prochain = bg.find((b) => !b.ok);
     const rapide = s.rythme && s.rythme > C.rythmeMaxConseille;
@@ -288,6 +300,22 @@
     etat.graphes.push(g);
   }
 
+
+  // ---------------- Choix d'exercices du jour (changer / remplacer / revenir) ----------------
+  // Historique gardé sur l'appareil : [{ variante, remplacements }, ...]
+  function choixDuJour(date, lieu) {
+    const cle = `choix_${date}_${lieu}`;
+    let pile = [];
+    try { pile = JSON.parse(localStorage.getItem(cle) || "[]"); } catch (e) {}
+    const actuel = pile[pile.length - 1] || { variante: 0, remplacements: {} };
+    return {
+      actuel,
+      historique: pile,
+      enregistrer(n) { pile.push(n); localStorage.setItem(cle, JSON.stringify(pile.slice(-30))); },
+      annuler() { pile.pop(); pile.length ? localStorage.setItem(cle, JSON.stringify(pile)) : localStorage.removeItem(cle); },
+    };
+  }
+
   // ================================================================
   //  SPORT
   // ================================================================
@@ -297,7 +325,9 @@
     etat.lieuSport ||= sessionStorage.getItem("lieuSport") || p.lieu || "maison";
     const date = etat.dateSport, auj = aujourdhui();
     const enreg = etat.seances.find((x) => x.date === date);
-    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport);
+    const choix = choixDuJour(date, etat.lieuSport);
+    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport, choix.actuel);
+    const modifiable = seance.type !== "repos" && !enreg?.terminee;
 
     // Semaine (lundi -> dimanche) contenant la date choisie
     const d = new Date(date + "T12:00:00"), decal = (d.getDay() + 6) % 7;
@@ -333,6 +363,10 @@
         <h3>${esc(seance.titre)} — ${dateFr(date, { weekday: "long", day: "numeric", month: "long" })}</h3>
         <div class="doux">${seance.type === "repos" ? "Jour de récupération" : `≈ ${seance.dureeEstimee} min · niveau ${seance.nomNiveau} · semaine ${seance.semaine}`}</div>
         ${(seance.conseils || []).map((c) => `<div class="info" style="margin:10px 0 0">${esc(c)}</div>`).join("")}
+        ${modifiable ? `<div class="ligne" style="margin-top:10px">
+          <button class="bouton petit secondaire" id="changer" type="button">🔄 Changer la séance</button>
+          ${choix.historique.length ? `<button class="bouton petit secondaire" id="annuler" type="button">↩ Revenir en arrière</button>` : ""}
+        </div>` : ""}
         ${seance.type !== "repos" ? `<button class="bouton" id="guidee">▶ Lancer la séance guidée (chrono)</button>` : ""}
       </div>
 
@@ -342,7 +376,8 @@
           ${b.items.map((it) => { const k = "e" + n++; return `
             <div class="exo ${coches.has(k) ? "coche" : ""}">
               ${seance.type !== "repos" ? `<input type="checkbox" data-k="${k}" ${coches.has(k) ? "checked" : ""}>` : ""}
-              <div><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
+              <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
+              ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">🔄</button>` : ""}
             </div>`; }).join("")}
           ${b.note ? `<p class="doux" style="margin-bottom:0">💡 ${esc(b.note)}</p>` : ""}
         </div>`).join("")}
@@ -378,6 +413,16 @@
       c.closest(".exo").classList.toggle("coche", c.checked);
     }));
     $("#guidee") && ($("#guidee").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
+    const appliquerChoix = (nouveau) => { choix.enregistrer(nouveau); localStorage.removeItem(cocheKey); router(); };
+    $("#changer") && ($("#changer").onclick = () => appliquerChoix({ variante: (choix.actuel.variante || 0) + 1, remplacements: {} }));
+    $("#annuler") && ($("#annuler").onclick = () => { choix.annuler(); localStorage.removeItem(cocheKey); router(); });
+    $$("[data-swap]").forEach((b) => (b.onclick = () => {
+      const alt = P.alternatives(p, seance, b.dataset.swap, s.actuel);
+      if (!alt.length) return toast("Pas d'autre exercice de ce type compatible avec ton matériel.");
+      const e = alt[Math.floor(Math.random() * alt.length)];
+      appliquerChoix({ ...choix.actuel, remplacements: { ...choix.actuel.remplacements, [b.dataset.origine]: e.id } });
+      toast(`Remplacé par : ${e.nom}`);
+    }));
     $("#refaire") && ($("#refaire").onclick = async () => {
       await DB.enregistrerSeance({ ...enreg, terminee: false });
       etat.seances = await DB.listerSeances(); router();
@@ -421,6 +466,7 @@
   function ecranProfil(premiere) {
     const p = etat.profil || { jour_pesee: 1, niveau: "sedentaire", lieu: "maison", jours_sport: [1, 3, 5], duree_seance: 45, limitations: [], materiel_maison: ["chaise", "exterieur"], materiel_salle: ["velo", "tapis_course", "elliptique", "presse", "chest_press", "tirage_vertical", "rowing_machine", "halteres", "exterieur"] };
     document.getElementById("onglets").hidden = premiere;
+    const avecRappels = DB.modeDemo || (etat.profil && "rappel_sport" in etat.profil) || (premiere && etat.colonnesRappel);
     const coche = (liste, v) => ((liste || []).includes(v) ? "checked" : "");
     const puces = (nom, options, valeurs, type = "checkbox") => `<div class="puces">${options.map(([v, l]) =>
       `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div>`;
@@ -474,6 +520,18 @@
         <div class="carte"><h3>🏠 Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
         <div class="carte"><h3>🏋️ Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>
 
+        ${!premiere && avecRappels ? `<div class="carte">
+          <h3>🔔 Rappels</h3>
+          <label class="puce"><input type="checkbox" name="rappel_sport" ${p.rappel_sport ? "checked" : ""}><span>💪 Me rappeler ma séance (jours de sport)</span></label>
+          <div class="ligne">
+            <div><label>En semaine à</label><input type="time" name="rappel_sport_semaine" value="${p.rappel_sport_semaine || "17:15"}"></div>
+            <div><label>Le week-end à</label><input type="time" name="rappel_sport_weekend" value="${p.rappel_sport_weekend || "09:00"}"></div>
+          </div>
+          <label class="puce" style="margin-top:12px"><input type="checkbox" name="rappel_pesee" ${p.rappel_pesee ? "checked" : ""}><span>⚖️ Me rappeler la pesée (jour de pesée)</span></label>
+          <div class="ligne"><div><label>Heure du rappel de pesée</label><input type="time" name="rappel_pesee_heure" value="${p.rappel_pesee_heure || "08:00"}"></div><div></div></div>
+          <p class="doux" style="margin-bottom:0">Pas de rappel si la séance est déjà faite ou la pesée déjà notée. Pense à activer les notifications sur ton téléphone (plus bas).</p>
+        </div>` : ""}
+
         <button class="bouton">${premiere ? "C'est parti !" : "Enregistrer"}</button>
       </form>
 
@@ -485,6 +543,10 @@
           <label>Nouveau mot de passe</label><input type="password" id="nv-mdp" minlength="6" autocomplete="new-password">
           <button class="bouton secondaire" id="chg-mdp">Changer le mot de passe</button>
           <button class="bouton secondaire" id="export">Exporter mes pesées (CSV)</button>
+        </div>
+        <h2>Notifications sur cet appareil</h2>
+        <div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>
+        <div class="carte">
           <button class="bouton danger" id="deco">Se déconnecter</button>
         </div>`}`;
 
@@ -496,6 +558,7 @@
     };
     ["taille_cm", "poids_depart"].forEach((n) => $(`[name=${n}]`).addEventListener("input", majAide));
     majAide();
+    if (!premiere) blocNotifications();
 
     $("#f-profil").onsubmit = async (e) => {
       e.preventDefault();
@@ -509,6 +572,15 @@
         jours_sport: liste("jours_sport").map(Number), duree_seance: Number(f.get("duree_seance") || 45),
         materiel_maison: liste("materiel_maison"), materiel_salle: liste("materiel_salle"),
       };
+      if (avecRappels) {
+        d.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
+        if (!premiere) Object.assign(d, {
+          rappel_sport: !!f.get("rappel_sport"), rappel_sport_semaine: f.get("rappel_sport_semaine") || "17:15",
+          rappel_sport_weekend: f.get("rappel_sport_weekend") || "09:00",
+          rappel_pesee: !!f.get("rappel_pesee"), rappel_pesee_heure: f.get("rappel_pesee_heure") || "08:00",
+          rappel_sport_envoye: null, rappel_pesee_envoye: null,   // un changement d'heure le jour même reste pris en compte
+        });
+      }
       if (!d.jours_sport.length) return toast("Choisis au moins un jour de sport.");
       if (d.poids_objectif >= d.poids_depart) return toast("L'objectif doit être inférieur au poids de départ.");
       if (premiere) { d.programme_debut = aujourdhui(); d.palier = 0; }
@@ -549,12 +621,14 @@
     return `<div class="ligne ch-options">
       <label class="puce"><input type="checkbox" id="opt-son" ${CH.Sons.actif ? "checked" : ""}><span>🔔 Bips</span></label>
       <label class="puce"><input type="checkbox" id="opt-voix" ${CH.Sons.voix ? "checked" : ""}><span>🗣️ Voix</span></label>
+      <label class="puce"><input type="checkbox" id="opt-ecran" ${CH.Sons.ecran ? "checked" : ""}><span>☀️ Écran allumé</span></label>
       <button type="button" class="puce-btn" id="opt-test">🔊 Tester</button>
     </div>`;
   }
   function brancherInterrupteurs() {
-    $("#opt-son").onchange = (e) => { CH.Sons.actif = e.target.checked; localStorage.setItem("chrono_son", e.target.checked ? "1" : "0"); };
-    $("#opt-voix").onchange = (e) => { CH.Sons.voix = e.target.checked; localStorage.setItem("chrono_voix", e.target.checked ? "1" : "0"); if (!e.target.checked) speechSynthesis?.cancel(); };
+    $("#opt-son").onchange = (e) => { CH.Sons.actif = e.target.checked; };
+    $("#opt-voix").onchange = (e) => { CH.Sons.voix = e.target.checked; };
+    $("#opt-ecran").onchange = (e) => { CH.Sons.ecran = e.target.checked; };
     $("#opt-test").onclick = () => CH.Sons.tester();
   }
 
@@ -587,7 +661,6 @@
       if (!confirm("Un chrono est déjà en cours. L'arrêter et en lancer un nouveau ?")) return;
       CH.actif.arreter();
     }
-    CH.Sons.debloquer();
     const m = new CH.Minuteur(etapes, infos);
     CH.actif = m;
     afficherChrono(m);
@@ -629,7 +702,8 @@
       el("ch").className = "chrono phase-" + (e.actif ? "travail" : e.phase) + (m.enPause ? " en-pause" : "");
       el("ch-bloc").textContent = e.bloc || "";
       el("ch-info").textContent = e.info || "";
-      el("ch-phase").textContent = m.enPause ? "EN PAUSE" : PHASES[e.phase];
+      el("ch-phase").textContent = m.enPause ? (m.repris ? "APPUIE SUR ▶ POUR REPRENDRE" : "EN PAUSE") : PHASES[e.phase];
+      if (!m.enPause) m.repris = false;
       el("ch-nom").textContent = e.nom;
       el("ch-detail").textContent = e.detail || "";
       el("ch-temps").textContent = CH.format(reste);
@@ -676,7 +750,7 @@
             <div class="ch-compteur"><button type="button" data-moins="${i}">−</button><b>${tours[i]}</b><button type="button" data-plus="${i}">+</button></div></div>` : ""}
         </div>`).join("")}
         <div class="carte">${interrupteursSon()}
-          <p class="doux" style="margin-bottom:0">Appuie sur « Tester » pour vérifier le son. Le chrono continue si tu changes d'onglet. Pour les exercices en répétitions, appuie sur « Fait » dès que tu as fini.</p>
+          <p class="doux" style="margin-bottom:0">Les bips sonnent même écran verrouillé et en mode silencieux (comme une musique) : tu peux verrouiller le téléphone pour économiser la batterie. La voix, elle, ne parle que quand l'écran est allumé. Pour les exercices en répétitions, appuie sur « Fait » dès que tu as fini.</p>
         </div>
         <button class="bouton" id="go">▶ Démarrer</button>
         <button class="bouton secondaire" id="retour">Retour au programme</button>`;
@@ -735,11 +809,59 @@
     rendre();
   }
 
+
+  // ---------------- Notifications (abonnement de l'appareil) ----------------
+  const b64VersOctets = (b64) => {
+    const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+  };
+  async function blocNotifications() {
+    const bloc = document.getElementById("bloc-notif");
+    if (!bloc) return;
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    const installee = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    const ecrire = (html) => { bloc.innerHTML = html; };
+    if (DB.modeDemo) return ecrire(`<p class="doux">Les notifications fonctionnent uniquement avec Supabase (pas en mode démo).</p>`);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      return ecrire(ios && !installee
+        ? `<p>Pour recevoir les rappels sur iPhone, ouvre l'appli <b>depuis son icône sur l'écran d'accueil</b> (Safari → Partager → Sur l'écran d'accueil), puis reviens ici.</p>`
+        : `<p class="doux">Ce navigateur ne gère pas les notifications.</p>`);
+    }
+    const nbAppareils = await DB.compterAbonnements().catch(() => 0);
+    const autorise = Notification.permission === "granted";
+    const reg = await navigator.serviceWorker.getRegistration();
+    const abo = reg && (await reg.pushManager.getSubscription());
+    ecrire(`
+      <p style="margin-top:0">${abo && autorise ? "✅ Notifications activées sur cet appareil." : Notification.permission === "denied" ? "🚫 Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Ma Forme." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
+      <p class="doux">${nbAppareils} appareil(s) abonné(s) sur ton compte.</p>
+      ${abo && autorise ? "" : `<button class="bouton" id="notif-on" type="button">🔔 Activer les notifications</button>`}
+      <button class="bouton secondaire" id="notif-test" type="button" ${abo ? "" : "hidden"}>Envoyer une notification de test</button>`);
+    const on = document.getElementById("notif-on");
+    if (on) on.onclick = async () => {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") throw new Error("Autorisation refusée.");
+        const r = await navigator.serviceWorker.register("sw.js");
+        await navigator.serviceWorker.ready;
+        const cle = await DB.clePush();
+        const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64VersOctets(cle) }));
+        await DB.enregistrerAbonnement(sub.toJSON(), (ios ? "iPhone" : navigator.platform) + " · " + new Date().toLocaleDateString("fr-FR"));
+        toast("Notifications activées ✓");
+        blocNotifications();
+      } catch (err) { toast("Erreur : " + err.message, 5000); }
+    };
+    document.getElementById("notif-test").onclick = async () => {
+      try { const r = await DB.notificationTest(); toast(r?.appareils ? "Notification envoyée 📨" : "Aucun appareil n'a reçu la notification.", 4000); }
+      catch (err) { toast("Erreur : " + err.message, 5000); }
+    };
+  }
+
   // ---------------- Démarrage ----------------
   async function demarrer() {
     document.getElementById("titre-appli").textContent = C.nomAppli;
     document.title = C.nomAppli;
     document.getElementById("badge-demo").hidden = !DB.modeDemo;
+    if ("serviceWorker" in navigator && !DB.modeDemo) navigator.serviceWorker.register("sw.js").catch(() => {});
     DB.surChangementAuth((evt) => {
       if (evt === "PASSWORD_RECOVERY") { location.hash = "#profil"; setTimeout(() => toast("Choisis ton nouveau mot de passe dans la section Compte.", 5000), 500); }
     });

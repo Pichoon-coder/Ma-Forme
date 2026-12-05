@@ -99,7 +99,9 @@
   }
 
   // ---------------- Construction de la séance ----------------
-  function seanceDuJour(profil, dateStr, poidsActuel, lieuChoisi) {
+  // options.variante     : n° de tirage (bouton "Changer la séance")
+  // options.remplacements : { idExerciceOrigine: idNouvelExercice } (bouton 🔄 sur un exercice)
+  function seanceDuJour(profil, dateStr, poidsActuel, lieuChoisi, options = {}) {
     const date = new Date(dateStr + "T12:00:00");
     const jour = date.getDay();               // 0 = dimanche
     const joursSport = (profil.jours_sport || [1, 3, 5]).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
@@ -108,7 +110,7 @@
     const niveau = niveauEffectif(profil);
     const impacts = impactsAutorises(profil, imcActuel);
     const semaine = semaineDuProgramme(profil, date);
-    const r = rng(dateStr + (profil.id || "") + lieu);
+    const r = rng(dateStr + (profil.id || "") + lieu + (options.variante ? ":" + options.variante : ""));
     const dispo = exercicesDisponibles(profil, lieu, niveau, impacts);
     const parGroupe = (g) => melange(dispo.filter((e) => e.groupe === g), r);
     const p = RENFO[niveau];
@@ -160,10 +162,11 @@
     // Cardio
     const cardios = parGroupe("cardio");
     const cardio = cardios[0] || window.EXERCICES.find((e) => e.id === "cardio_maison");
-    const blocCardio = { titre: `Endurance — ${cardioMin} min`, type: "cardio", minutes: cardioMin, fractionne: niveau >= 3 && type === "cardio", items: [] };
+    const blocCardio = { titre: `Endurance — ${cardioMin} min`, type: "cardio", minutes: cardioMin, intensite: null, fractionne: niveau >= 3 && type === "cardio", items: [] };
     const intensite = niveau >= 3 && type === "cardio"
       ? "Fractionné doux : 2 min à 7/10 d'essoufflement puis 2 min à 5/10"
       : "Intensité modérée : essoufflement 5-6/10 (on peut parler, pas chanter)";
+    blocCardio.intensite = intensite;
     blocCardio.items.push(item(cardio, `${cardioMin} min`, intensite, cardioMin * 60));
     if (cardioMin >= 30 && cardios[1]) blocCardio.note = `Tu peux couper en deux : ${Math.round(cardioMin / 2)} min de ${cardio.nom.toLowerCase()} + ${Math.round(cardioMin / 2)} min de ${cardios[1].nom.toLowerCase()}.`;
     base.blocs.push(blocCardio);
@@ -177,6 +180,9 @@
     // Retour au calme
     base.blocs.push({ titre: "Retour au calme (5 min)", type: "retour", items: parGroupe("etirement").slice(0, 3).map((e) => item(e, "30 s", null, 30)) });
 
+    appliquerRemplacements(base, options.remplacements, p);
+    base.variante = options.variante || 0;
+
     // Conseils personnalisés
     if (imcActuel >= C.imcFaibleImpact) base.conseils.push("Programme sans sauts ni course pour protéger tes articulations (IMC ≥ " + C.imcFaibleImpact + ").");
     if ((profil.limitations || []).length) base.conseils.push("Exercices adaptés à : " + profil.limitations.join(", ") + ". Arrête un exercice s'il réveille une douleur.");
@@ -184,6 +190,30 @@
 
     base.dureeEstimee = 10 + cardioMin + (type === "cardio" ? 8 : base.blocs[1].items.length * 3);
     return base;
+  }
+
+  // Remplace les exercices choisis par la personne (en gardant séries / durées du bloc)
+  function appliquerRemplacements(seance, rem, p) {
+    if (!rem || !Object.keys(rem).length) return;
+    seance.blocs.forEach((b) => {
+      b.items = b.items.map((it) => {
+        const e = rem[it.id] && window.EXERCICES.find((x) => x.id === rem[it.id]);
+        if (!e) return it;
+        if (b.type === "circuit") return { ...item(e, e.mesure === "reps" ? `${p.reps} répétitions` : `${p.secondes} s`, null, e.mesure === "reps" ? p.dureeReps : p.secondes), origine: it.id };
+        if (b.type === "cardio") return { ...item(e, it.detail, b.intensite, it.duree), origine: it.id };
+        return { ...item(e, it.detail, null, it.duree), origine: it.id };
+      });
+    });
+  }
+
+  // Exercices compatibles pour remplacer un exercice de la séance (même famille)
+  function alternatives(profil, seance, idExercice, poidsActuel) {
+    const ex = window.EXERCICES.find((x) => x.id === idExercice);
+    if (!ex) return [];
+    const imcActuel = imc(poidsActuel, profil.taille_cm);
+    const dispo = exercicesDisponibles(profil, seance.lieu, niveauEffectif(profil), impactsAutorises(profil, imcActuel));
+    const presents = new Set(seance.blocs.flatMap((b) => b.items.map((i) => i.id)));
+    return dispo.filter((e) => e.groupe === ex.groupe && !presents.has(e.id));
   }
 
   function choisirRenfo(parGroupe, nb) {
@@ -216,5 +246,5 @@
     return 0;
   }
 
-  window.Programme = { imc, classeImc, age, seanceDuJour, ajustementPalier, niveauEffectif, semaineDuProgramme, cardioHebdo, iso, NOMS_NIVEAU };
+  window.Programme = { imc, classeImc, age, seanceDuJour, alternatives, ajustementPalier, niveauEffectif, semaineDuProgramme, cardioHebdo, iso, NOMS_NIVEAU };
 })();

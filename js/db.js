@@ -28,8 +28,8 @@
         const d = ok(await sb.auth.signInWithPassword({ email, password: mdp }));
         user = d.user; return user;
       },
-      async inscription(email, mdp) {
-        const d = ok(await sb.auth.signUp({ email, password: mdp }));
+      async inscription(email, mdp, infos = {}) {
+        const d = ok(await sb.auth.signUp({ email, password: mdp, options: { data: infos } }));
         if (!d.session) throw new Error("Compte créé : confirme ton adresse via l'e-mail reçu, puis connecte-toi.");
         user = d.user; return user;
       },
@@ -57,6 +57,25 @@
       async supprimerPesee(id) { ok(await sb.from("pesees").delete().eq("id", id)); },
       async listerSeances() {
         return ok(await sb.from("seances").select("*").eq("user_id", user.id).order("date"));
+      },
+      // --- Notifications
+      async clePush() {
+        const r = await fetch(`${C.SUPABASE_URL}/functions/v1/rappels?action=cle`, { headers: { apikey: C.SUPABASE_ANON_KEY } });
+        if (!r.ok) throw new Error("La fonction « rappels » ne répond pas (est-elle déployée ?)");
+        return (await r.json()).cle;
+      },
+      async enregistrerAbonnement(abo, appareil) {
+        const k = abo.keys || {};
+        ok(await sb.from("abonnements_push").upsert({ endpoint: abo.endpoint, p256dh: k.p256dh, auth: k.auth, appareil, user_id: user.id }, { onConflict: "endpoint" }));
+      },
+      async compterAbonnements() {
+        const { count } = await sb.from("abonnements_push").select("id", { count: "exact", head: true }).eq("user_id", user.id);
+        return count || 0;
+      },
+      async notificationTest() {
+        const { data, error } = await sb.functions.invoke("rappels", { body: { action: "test" } });
+        if (error) throw new Error(error.message);
+        return data;
       },
       async enregistrerSeance(s) {
         return ok(await sb.from("seances").upsert({ ...s, user_id: user.id }, { onConflict: "user_id,date" }).select().single());
@@ -122,6 +141,10 @@
       },
       async supprimerPesee(id) { const db = donnees(); db.donnees[user.id].pesees = db.donnees[user.id].pesees.filter((x) => x.id !== id); ecrire(db); },
       async listerSeances() { return donnees().donnees[user.id].seances.slice().sort((a, b) => a.date.localeCompare(b.date)); },
+      async clePush() { throw new Error("Notifications indisponibles en mode démo."); },
+      async enregistrerAbonnement() {},
+      async compterAbonnements() { return 0; },
+      async notificationTest() { throw new Error("Indisponible en mode démo."); },
       async enregistrerSeance(s) {
         const db = donnees(); const l = db.donnees[user.id].seances;
         const i = l.findIndex((x) => x.date === s.date);

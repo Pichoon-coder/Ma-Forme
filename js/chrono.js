@@ -1,7 +1,11 @@
 // =====================================================================
-//  CHRONO : sons, minuteur d'intervalles et séance guidée
-//  Le chrono continue quand on change d'onglet, et reprend même si
-//  l'appli est fermée puis rouverte (sauvegarde sur le téléphone).
+//  CHRONO : minuteur d'intervalles et séance guidée
+//
+//  Principe : au démarrage, on fabrique UN fichier audio contenant tous
+//  les bips de la séance, placés au bon moment. Le téléphone le lit comme
+//  une musique : les bips sonnent même écran verrouillé, et c'est la
+//  lecture audio qui sert d'horloge (pas besoin de garder l'écran allumé).
+//  Le chrono continue quand on change d'onglet.
 // =====================================================================
 
 (function () {
@@ -14,71 +18,81 @@
     reposBlocs: 20,         // secondes de transition entre deux blocs
     fractionneTravail: 120, // cardio fractionné : secondes rapides
     fractionneRecup: 120,   // cardio fractionné : secondes calmes
-    bipChaqueMinute: true,  // petit bip toutes les minutes pendant les étapes longues
-    annonceMinutes: 5,      // annonce vocale "encore X minutes" toutes les X minutes
+    bipChaqueMinute: true,  // double bip toutes les minutes pendant les étapes longues (> 2 min)
+    annonceMinutes: 5,      // annonce vocale "encore X minutes" (écran allumé seulement)
+    volume: 0.9,            // volume des bips (0 à 1)
   };
   const CLE = "chrono_en_cours";
   const maintenant = () => Date.now() / 1000;
+  const pref = (k, defaut) => (localStorage.getItem(k) ?? (defaut ? "1" : "0")) === "1";
 
   // ------------------------------------------------------------------
-  //  SONS (générés, aucun fichier audio nécessaire) + VOIX
+  //  FABRICATION DE LA PISTE AUDIO (bips placés dans le temps)
   // ------------------------------------------------------------------
-  function wavSilence() {
-    // petit fichier audio silencieux : le jouer en boucle "réveille" le son sur iPhone
-    const n = 8000, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-    s(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); s(8, "WAVE"); s(12, "fmt ");
+  const SR = 8000; // échantillons par seconde (suffisant pour des bips, fichier léger)
+
+  function evenementsSonores(etapes) {
+    const ev = []; // [instant (s), fréquence, durée, volume]
+    const travail = (t) => { ev.push([t, 1320, 0.18, 1]); ev.push([t + 0.22, 1760, 0.4, 1]); };
+    const repos = (t) => { ev.push([t, 660, 0.25, 1]); ev.push([t + 0.3, 440, 0.5, 1]); };
+    let t = 0;
+    etapes.forEach((e) => {
+      if (e.phase === "travail") travail(t); else if (e.phase === "repos") repos(t);
+      if (e.duree > 5) [3, 2, 1].forEach((k) => ev.push([t + e.duree - k, 880, 0.12, 0.8]));
+      if (R.bipChaqueMinute && e.duree >= 120) {
+        for (let m = 60; m < e.duree - 5; m += 60) { ev.push([t + m, 1200, 0.1, 0.7]); ev.push([t + m + 0.16, 1200, 0.1, 0.7]); }
+      }
+      t += e.duree;
+    });
+    [523, 659, 784, 1047].forEach((f, i) => ev.push([t + i * 0.18, f, 0.3, 1])); // fin
+    return { ev, total: t + 2 };
+  }
+
+  function fabriquerPiste(etapes) {
+    const { ev, total } = evenementsSonores(etapes);
+    const n = Math.ceil(total * SR);
+    const buf = new ArrayBuffer(44 + n);
+    const v = new DataView(buf);
+    const s = (o, txt) => [...txt].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    s(0, "RIFF"); v.setUint32(4, 36 + n, true); s(8, "WAVE"); s(12, "fmt ");
     v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    s(36, "data"); v.setUint32(40, n * 2, true);
+    v.setUint32(24, SR, true); v.setUint32(28, SR, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    s(36, "data"); v.setUint32(40, n, true);
+    const d = new Uint8Array(buf, 44);
+    d.fill(128); // silence (format 8 bits)
+    for (const [t0, f, duree, vol] of ev) {
+      const a = Math.floor(t0 * SR), len = Math.floor(duree * SR), amp = 120 * R.volume * vol;
+      for (let k = 0; k < len && a + k < n; k++) {
+        const env = Math.min(1, k / 40, (len - k) / 200); // fondu pour éviter les "clics"
+        const val = d[a + k] - 128 + Math.sin((2 * Math.PI * f * k) / SR) * amp * env;
+        d[a + k] = Math.max(0, Math.min(255, Math.round(128 + val)));
+      }
+    }
     return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
   }
 
+  // ------------------------------------------------------------------
+  //  VOIX (seulement quand l'écran est allumé) + test du son
+  // ------------------------------------------------------------------
   const Sons = {
-    ctx: null, silence: null,
-    actif: localStorage.getItem("chrono_son") !== "0",
-    voix: localStorage.getItem("chrono_voix") !== "0",
-    debloquer() {
-      // À appeler sur un appui (l'iPhone exige une action de l'utilisateur)
-      try {
-        if (navigator.audioSession) navigator.audioSession.type = "playback"; // ignore le mode silencieux (iOS 17+)
-        if (!this.silence) { this.silence = new Audio(wavSilence()); this.silence.loop = true; this.silence.volume = 0.01; this.silence.setAttribute("playsinline", ""); }
-        this.silence.play().catch(() => {});
-        this.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
-        if (this.ctx.state !== "running") this.ctx.resume();
-        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-        g.gain.value = 0.0001; o.connect(g).connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.02);
-      } catch (e) { console.warn(e); }
-    },
-    couper() { try { this.silence?.pause(); } catch (e) {} },
-    bip(freq = 880, duree = 0.15, volume = 0.6, decalage = 0) {
-      if (!this.actif || !this.ctx) return;
-      if (this.ctx.state !== "running") this.ctx.resume();
-      const t = this.ctx.currentTime + 0.02 + decalage;
-      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-      o.type = "square"; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(volume, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
-      o.connect(g).connect(this.ctx.destination);
-      o.start(t); o.stop(t + duree + 0.05);
-    },
-    compteARebours() { this.bip(880, 0.12, 0.5); },
-    debutTravail() { this.bip(1320, 0.18, 0.6); this.bip(1760, 0.4, 0.6, 0.22); },
-    debutRepos() { this.bip(660, 0.25, 0.55); this.bip(440, 0.5, 0.55, 0.3); },
-    minute() { this.bip(1200, 0.1, 0.45); this.bip(1200, 0.1, 0.45, 0.16); },
-    fin() { [523, 659, 784, 1047].forEach((f, i) => this.bip(f, 0.3, 0.6, i * 0.18)); },
-    tester() { this.debloquer(); setTimeout(() => { this.debutTravail(); this.parler("Le son fonctionne"); }, 150); },
+    get actif() { return pref("chrono_son", true); },
+    set actif(v) { localStorage.setItem("chrono_son", v ? "1" : "0"); window.Chrono.actif?.appliquerVolume(); },
+    get voix() { return pref("chrono_voix", false); },
+    set voix(v) { localStorage.setItem("chrono_voix", v ? "1" : "0"); if (!v) window.speechSynthesis?.cancel(); },
+    get ecran() { return pref("chrono_ecran", false); },
+    set ecran(v) { localStorage.setItem("chrono_ecran", v ? "1" : "0"); window.Chrono.actif?.garderEcran(); },
     parler(texte) {
-      if (!this.voix || !window.speechSynthesis) return;
+      if (!this.voix || !window.speechSynthesis || document.hidden) return;
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(texte);
       u.lang = "fr-FR"; u.rate = 1.05;
       speechSynthesis.speak(u);
     },
+    tester() {
+      const a = new Audio(fabriquerPiste([{ phase: "travail", duree: 1.2 }]));
+      a.play().catch(() => alert("Le son est bloqué : vérifie le volume du téléphone."));
+    },
   };
-  // Tout appui sur l'écran pendant un chrono réactive le son (utile après réouverture)
-  document.addEventListener("pointerdown", () => { if (window.Chrono.actif) Sons.debloquer(); }, { passive: true });
 
   // ------------------------------------------------------------------
   //  CONSTRUCTION DES ÉTAPES À PARTIR DE LA SÉANCE DU JOUR
@@ -118,13 +132,12 @@
         const ex = (window.EXERCICES || []).find((x) => x.id === it.id);
         const total = (b.minutes || parseInt(b.titre.match(/(\d+)\s*min/)?.[1] || 20)) * 60;
         if (ex?.sequence) {
-          // Circuit cardio : on enchaîne les mouvements de la séquence jusqu'à la fin du temps
           let reste = total, k = 0;
           const n = Math.ceil(total / 60);
           while (reste > 0) {
             const [nom, sec] = ex.sequence[k % ex.sequence.length];
             const d = Math.min(sec, reste); reste -= d;
-            ajout({ phase: "travail", nom, detail: ex.nom, consigne: "Essoufflement 5-6/10 : on peut parler, pas chanter.", duree: d, bloc: titreCourt, info: `Mouvement ${k + 1}/${n}`, actifCardio: true });
+            ajout({ phase: "travail", nom, detail: ex.nom, consigne: "Essoufflement 5-6/10 : on peut parler, pas chanter.", duree: d, bloc: titreCourt, info: `Mouvement ${k + 1}/${n}` });
             k++;
           }
         } else if (b.fractionne) {
@@ -163,128 +176,174 @@
   }
 
   // ------------------------------------------------------------------
-  //  MOTEUR (basé sur l'heure réelle, sauvegardé à chaque changement)
+  //  MOTEUR : la position dans la séance = la position dans la piste audio
   // ------------------------------------------------------------------
   class Minuteur {
-    constructor(etapes, infos = {}) {
-      this.etapes = etapes; this.infos = infos;          // infos : { route, titre, date }
-      this.i = 0; this.enPause = true; this.ecoule = 0; this.debut = 0;
-      this.dernierEntier = null; this.derniereMinute = null; this.timer = null; this.verrou = null;
-      this.vue = null;                                    // fonction d'affichage active
+    constructor(etapes, infos = {}, position = 0) {
+      this.etapes = etapes; this.infos = infos;
+      this.debuts = []; let t = 0;
+      etapes.forEach((e) => { this.debuts.push(t); t += e.duree; });
+      this.total = t;
+      this.pos0 = position; this.t0 = 0; this.enPause = true;
+      this.audio = null; this.iAnnonce = -1; this.timer = null; this.verrou = null; this.vue = null;
     }
+    // --- position courante (secondes depuis le début de la séance)
+    get position() {
+      if (this.enPause) return this.pos0;
+      if (this.audio && !this.audioEnPanne && this.seekEnAttente == null) return Math.min(this.audio.currentTime, this.total);
+      return Math.min(this.total, this.pos0 + maintenant() - this.t0);
+    }
+    chercher(p) {
+      this.pos0 = p; this.t0 = maintenant();
+      if (!this.audio) return;
+      if (this.audio.readyState >= 1) { try { this.audio.currentTime = p; this.seekEnAttente = null; } catch (e) { this.seekEnAttente = p; } }
+      else this.seekEnAttente = p;
+    }
+    get i() { const p = this.position; let k = 0; while (k < this.debuts.length - 1 && this.debuts[k + 1] <= p) k++; return k; }
     get etape() { return this.etapes[this.i]; }
-    get tempsEtape() { return this.ecoule + (this.enPause ? 0 : maintenant() - this.debut); }
-    get restantEtape() { return Math.max(0, this.etape.duree - this.tempsEtape); }
-    get dureeTotale() { return this.etapes.reduce((t, e) => t + e.duree, 0); }
-    get tempsTotal() { return this.etapes.slice(0, this.i).reduce((t, e) => t + e.duree, 0) + Math.min(this.tempsEtape, this.etape.duree); }
     get prochaine() { return this.etapes[this.i + 1]; }
+    get restantEtape() { const i = this.i; return Math.max(0, this.debuts[i] + this.etapes[i].duree - this.position); }
+    get dureeTotale() { return this.total; }
+    get tempsTotal() { return this.position; }
 
-    sauver() {
-      try { localStorage.setItem(CLE, JSON.stringify({ etapes: this.etapes, infos: this.infos, i: this.i, ecoule: this.ecoule, debut: this.debut, enPause: this.enPause })); } catch (e) {}
+    preparerAudio() {
+      if (this.audio) return;
+      this.audio = new Audio(fabriquerPiste(this.etapes));
+      this.audio.preload = "auto";
+      this.appliquerVolume();
+      this.audio.addEventListener("ended", () => this.terminer());
+      this.audio.addEventListener("loadedmetadata", () => {
+        if (this.seekEnAttente != null) { try { this.audio.currentTime = this.seekEnAttente; } catch (e) {} this.seekEnAttente = null; }
+      });
+      // si le système coupe la lecture (appel, voix…), on relance
+      this.audio.addEventListener("pause", () => { if (!this.enPause && !this.fini) setTimeout(() => this.audio?.play().catch(() => {}), 300); });
+      this.mediaSession();
     }
-    static restaurer() {
-      try {
-        const d = JSON.parse(localStorage.getItem(CLE) || "null");
-        if (!d) return null;
-        const m = new Minuteur(d.etapes, d.infos);
-        Object.assign(m, { i: d.i, ecoule: d.ecoule, debut: d.debut, enPause: d.enPause });
-        // rattrape le temps passé appli fermée
-        while (!m.enPause && m.tempsEtape >= m.etape.duree) {
-          const surplus = m.tempsEtape - m.etape.duree;
-          if (m.i >= m.etapes.length - 1) { localStorage.removeItem(CLE); return null; }
-          m.i++; m.ecoule = surplus; m.debut = maintenant();
-        }
-        if (!m.enPause) { m.timer = setInterval(() => m.tick(), 250); m.garderEcran(); }
-        m.dernierEntier = Math.ceil(m.restantEtape);
-        return m;
-      } catch (e) { localStorage.removeItem(CLE); return null; }
-    }
+    appliquerVolume() { if (this.audio) this.audio.muted = !Sons.actif; }
 
-    maj() { this.vue?.(this); window.Chrono.majBarre?.(this); }
     demarrer() {
       if (!this.enPause) return;
-      Sons.debloquer();
-      if (this.i === 0 && this.ecoule === 0) this.annoncer();
-      this.enPause = false; this.debut = maintenant();
-      this.timer ||= setInterval(() => this.tick(), 250);
-      this.garderEcran(); this.sauver(); this.maj();
+      this.preparerAudio();                     // doit se faire sur un appui (exigence iPhone)
+      this.chercher(this.pos0);
+      this.enPause = false;
+      this.audio.play().then(() => { this.audioEnPanne = false; }).catch(() => { this.audioEnPanne = true; this.pos0 = this.position; this.t0 = maintenant(); });
+      this.demarrerTicks(); this.garderEcran(); this.sauver(); this.maj();
     }
     pause() {
       if (this.enPause) return;
-      this.ecoule = this.tempsEtape; this.enPause = true;
-      this.sauver(); this.maj();
+      this.pos0 = this.position; this.enPause = true;
+      this.audio?.pause();
+      clearInterval(this.timer); this.timer = null;
+      this.libererEcran(); this.sauver(); this.maj();
     }
     basculer() { this.enPause ? this.demarrer() : this.pause(); }
     aller(n) {
       if (n < 0) n = 0;
       if (n >= this.etapes.length) return this.terminer();
-      this.i = n; this.ecoule = 0; this.debut = maintenant(); this.dernierEntier = null; this.derniereMinute = null;
-      this.annoncer(); this.sauver(); this.maj();
+      this.chercher(this.debuts[n] + 0.05);
+      this.iAnnonce = -1; this.sauver(); this.tick();
     }
     suivant() { this.aller(this.i + 1); }
-    precedent() { this.aller(this.tempsEtape > 3 ? this.i : this.i - 1); }
+    precedent() { const i = this.i; this.aller(this.position - this.debuts[i] > 3 ? i : i - 1); }
+
+    demarrerTicks() {
+      clearInterval(this.timer);
+      this.timer = setInterval(() => this.tick(), 1000); // 1 fois par seconde : économe en batterie
+      this.tick();
+    }
+    tick() {
+      if (this.fini) return;
+      if (this.position >= this.total - 0.05 && !this.enPause) return this.terminer();
+      const i = this.i;
+      if (i !== this.iAnnonce) {             // nouvelle étape : annonce vocale + infos écran verrouillé
+        if (this.iAnnonce !== -1 || this.position < 1) this.annoncer();
+        this.iAnnonce = i; this.sauver(); this.mediaSession();
+      }
+      const e = this.etape;
+      if (e.duree >= 120 && R.annonceMinutes) {
+        const ecoule = Math.floor((this.position - this.debuts[i]) / 60);
+        const restMin = Math.round(this.restantEtape / 60);
+        if (ecoule > 0 && ecoule % R.annonceMinutes === 0 && ecoule !== this.derniereAnnonce && restMin > 0) {
+          this.derniereAnnonce = ecoule; Sons.parler(`Encore ${restMin} minute${restMin > 1 ? "s" : ""}`);
+        }
+      }
+      if (!document.hidden) this.maj();      // pas de calcul d'affichage écran éteint
+    }
+    maj() { this.vue?.(this); window.Chrono.majBarre?.(this); }
+
+    annoncer() {
+      const e = this.etape, n = this.prochaine;
+      if (e.phase === "travail") Sons.parler(e.nom + (e.detail && e.reps ? ", " + e.detail : ""));
+      else if (e.phase === "repos") Sons.parler(`${e.nom}, ${Math.round(e.duree)} secondes.` + (n ? " Ensuite : " + n.nom : ""));
+      else Sons.parler("Prépare-toi." + (n ? " On commence par : " + n.nom : ""));
+    }
+    mediaSession() {
+      // titre et boutons sur l'écran verrouillé
+      if (!("mediaSession" in navigator)) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: this.etape?.nom || "Séance", artist: "Ma Forme — " + (this.infos.titre || "Chrono"), album: this.etape?.info || "" });
+        navigator.mediaSession.setActionHandler("play", () => this.demarrer());
+        navigator.mediaSession.setActionHandler("pause", () => this.pause());
+        navigator.mediaSession.setActionHandler("nexttrack", () => this.suivant());
+        navigator.mediaSession.setActionHandler("previoustrack", () => this.precedent());
+      } catch (e) {}
+    }
+
+    sauver() {
+      try { localStorage.setItem(CLE, JSON.stringify({ etapes: this.etapes, infos: this.infos, pos: this.position, enPause: this.enPause, quand: maintenant() })); } catch (e) {}
+    }
+    static restaurer() {
+      try {
+        const d = JSON.parse(localStorage.getItem(CLE) || "null");
+        if (!d) return null;
+        // L'appli a été fermée : on reprend là où la séance en serait, en pause
+        // (un appui sur ▶ relance le son, l'iPhone l'exige).
+        const pos = d.enPause ? d.pos : d.pos + (maintenant() - d.quand);
+        const total = d.etapes.reduce((t, e) => t + e.duree, 0);
+        if (pos >= total) { localStorage.removeItem(CLE); return null; }
+        const m = new Minuteur(d.etapes, d.infos, pos);
+        m.iAnnonce = m.i; m.repris = !d.enPause;
+        return m;
+      } catch (e) { localStorage.removeItem(CLE); return null; }
+    }
+
     arreter() {
+      this.fini = true;
       clearInterval(this.timer); this.timer = null; this.enPause = true;
-      this.verrou?.release?.().catch(() => {}); this.verrou = null;
+      if (this.audio) { this.audio.pause(); URL.revokeObjectURL(this.audio.src); this.audio = null; }
+      this.libererEcran();
       window.speechSynthesis?.cancel();
-      Sons.couper();
       localStorage.removeItem(CLE);
+      if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
       if (window.Chrono.actif === this) window.Chrono.actif = null;
       window.Chrono.majBarre?.(null);
     }
     terminer() {
-      const total = this.tempsTotal;
-      this.arreter(); Sons.fin(); Sons.parler("Séance terminée. Bravo !");
+      if (this.fini) return;
+      const total = this.position;
+      const audio = this.audio; this.audio = null;           // laisse finir la mélodie de fin
+      this.arreter();
+      setTimeout(() => audio?.pause(), 2500);
+      Sons.parler("Séance terminée. Bravo !");
       window.Chrono.surFin?.(this, total);
     }
-    tick() {
-      if (this.enPause) return;
-      const e = this.etape, t = this.tempsEtape, reste = this.restantEtape;
-      const entier = Math.ceil(reste);
-      if (entier !== this.dernierEntier) {
-        if (entier <= 3 && entier >= 1 && e.duree > 5) Sons.compteARebours();
-        this.dernierEntier = entier;
-      }
-      // bip toutes les minutes pendant les étapes longues (> 2 min)
-      const minute = Math.floor(t / 60);
-      if (R.bipChaqueMinute && e.duree >= 120 && minute > 0 && minute !== this.derniereMinute && reste > 5) {
-        if (this.derniereMinute !== null) {
-          Sons.minute();
-          const restMin = Math.round(reste / 60);
-          if (R.annonceMinutes && restMin > 0 && minute % R.annonceMinutes === 0) Sons.parler(`Encore ${restMin} minute${restMin > 1 ? "s" : ""}`);
-        }
-      }
-      this.derniereMinute = minute;
-      if (reste <= 0) {
-        if (this.i >= this.etapes.length - 1) return this.terminer();
-        this.i++; this.ecoule = 0; this.debut = maintenant(); this.dernierEntier = null; this.derniereMinute = null;
-        this.annoncer(); this.sauver();
-      }
-      this.maj();
-    }
-    annoncer() {
-      const e = this.etape, n = this.prochaine;
-      if (e.phase === "travail") {
-        Sons.debutTravail();
-        Sons.parler(e.nom + (e.detail && e.reps ? ", " + e.detail : ""));
-      } else if (e.phase === "repos") {
-        Sons.debutRepos();
-        Sons.parler(`${e.nom}, ${Math.round(e.duree)} secondes.` + (n ? " Ensuite : " + n.nom : ""));
-      } else {
-        Sons.parler("Prépare-toi." + (n ? " On commence par : " + n.nom : ""));
-      }
-    }
+
     async garderEcran() {
-      try { if ("wakeLock" in navigator && !this.verrou) this.verrou = await navigator.wakeLock.request("screen"); } catch (e) { /* non supporté */ }
+      // facultatif (réglage "Écran allumé") : consomme de la batterie
+      if (!Sons.ecran || this.enPause) return this.libererEcran();
+      try { if ("wakeLock" in navigator && !this.verrou) this.verrou = await navigator.wakeLock.request("screen"); } catch (e) {}
     }
+    libererEcran() { this.verrou?.release?.().catch(() => {}); this.verrou = null; }
   }
+
   document.addEventListener("visibilitychange", () => {
     const m = window.Chrono.actif;
-    if (document.visibilityState === "visible" && m && !m.enPause) { m.verrou = null; m.garderEcran(); m.tick(); }
+    if (!m || m.enPause) return;
+    if (document.visibilityState === "visible") { m.verrou = null; m.garderEcran(); m.tick(); }
   });
 
   const format = (s) => { s = Math.max(0, Math.ceil(s)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, "0")}`; };
 
-  window.Chrono = { R, Sons, construireEtapes, etapesIntervalles, Minuteur, format, typeBloc, actif: null, surFin: null, majBarre: null };
+  window.Chrono = { R, Sons, construireEtapes, etapesIntervalles, Minuteur, format, typeBloc, fabriquerPiste, actif: null, surFin: null, majBarre: null };
   window.Chrono.actif = Minuteur.restaurer();
 })();
