@@ -11,8 +11,8 @@ window.APP_CONFIG = {
   // seulement dans ce navigateur (pratique pour tester).
   // Une fois ton projet Supabase créé (voir README.md), colle ici :
   //   Project Settings > API > "Project URL" et "anon public key"
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://maebasyyfdueqtzkonie.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_OX63_dGLDH4g2XEG0rSAxw_zo4T0ro-",
 
   // true  = n'importe qui ayant le lien peut créer un compte
   // false = seuls les comptes que TU crées dans Supabase peuvent se connecter
