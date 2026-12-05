@@ -126,3 +126,35 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .centre { text-align: center; }
 .graphe { position: relative; height: 260px; }
 .graphe.mini { height: 150px; }
+
+/* ---------------- CHRONO ---------------- */
+.chrono { --ph: var(--principal); text-align: center; padding: 8px 0 20px; }
+.chrono.phase-repos { --ph: #ea580c; }
+.chrono.phase-prepa { --ph: #2563eb; }
+.chrono.en-pause { --ph: #6b7280; }
+.ch-haut { display: flex; justify-content: space-between; font-size: .85rem; color: var(--doux); }
+.ch-phase { margin-top: 10px; font-weight: 800; letter-spacing: .12em; color: var(--ph); font-size: .9rem; }
+.ch-nom { font-size: 1.6rem; font-weight: 800; margin-top: 4px; line-height: 1.15; }
+.ch-detail { color: var(--ph); font-weight: 700; font-size: 1.1rem; min-height: 1.4em; }
+.ch-anneau { position: relative; width: min(62vw, 250px); margin: 6px auto 2px; }
+.ch-anneau svg { width: 100%; transform: rotate(-90deg); }
+.ch-fond { fill: none; stroke: var(--bord); stroke-width: 16; }
+.ch-progres { fill: none; stroke: var(--ph); stroke-width: 16; stroke-linecap: round; transition: stroke-dashoffset .2s linear, stroke .3s; }
+.ch-temps { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(3rem, 17vw, 4.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+.ch-fait { background: var(--succes); margin: 4px 0 6px; }
+.ch-consigne { color: var(--doux); font-size: .88rem; margin: 6px 4px; }
+.ch-suivant { background: var(--carte); border: 1px solid var(--bord); border-radius: 12px; padding: 10px; font-size: .95rem; }
+.ch-boutons { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 12px 0; }
+.ch-boutons button { width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--bord); background: var(--carte); font-size: 1.4rem; cursor: pointer; color: var(--texte); }
+.ch-boutons .ch-play { width: 84px; height: 84px; background: var(--ph); color: #fff; border: none; font-size: 2rem; }
+.ch-barre { height: 8px; background: var(--bord); border-radius: 99px; overflow: hidden; }
+.ch-barre > div { height: 100%; background: var(--ph); }
+.ch-global .ligne { margin-top: 6px; font-size: .85rem; }
+.ch-options { justify-content: center; margin-top: 12px; }
+.ch-options > * { flex: none; }
+.ch-compteur { display: flex; align-items: center; gap: 14px; flex: none !important; }
+.ch-compteur b { min-width: 48px; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.ch-compteur button { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--principal); background: none; color: var(--principal); font-size: 1.3rem; cursor: pointer; }
+.ch-reglage { padding: 8px 0; border-bottom: 1px solid var(--bord); }
+button.badge { cursor: pointer; color: var(--texte); font-size: .9rem; padding: 8px 12px; }
+[hidden] { display: none !important; }
