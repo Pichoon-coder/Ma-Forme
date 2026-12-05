@@ -70,6 +70,7 @@
       },
       async ajouterEntree(x) { return ok(await sb.from("repas_entrees").insert({ ...x, user_id: user.id }).select().single()); },
       async supprimerEntree(id) { ok(await sb.from("repas_entrees").delete().eq("id", id)); },
+      async repasPeriode(depuis) { return ok(await sb.from("repas_entrees").select("date,repas,kcal").eq("user_id", user.id).gte("date", depuis)); },
       async entreesRecentes() {
         return ok(await sb.from("repas_entrees").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(150));
       },
@@ -178,6 +179,7 @@
       },
       async ajouterEntree(x) { const db = donnees(); const d = db.donnees[user.id]; d.repas ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.repas.push(e); ecrire(db); return e; },
       async supprimerEntree(id) { const db = donnees(); const d = db.donnees[user.id]; d.repas = (d.repas || []).filter((x) => x.id !== id); ecrire(db); },
+      async repasPeriode(depuis) { return (donnees().donnees[user.id].repas || []).filter((x) => x.date >= depuis); },
       async entreesRecentes() { return (donnees().donnees[user.id].repas || []).slice().reverse().slice(0, 150); },
       async listerFavoris() { return (donnees().donnees[user.id].favoris || []).slice().sort((a, b) => a.nom.localeCompare(b.nom)); },
       async ajouterFavori(f) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== f.cle); d.favoris.push({ ...f, id: uid() }); ecrire(db); return f; },

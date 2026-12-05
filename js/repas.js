@@ -430,5 +430,5 @@
     }
   }
 
-  window.EcranRepas = { afficher, carteAccueil, ciqual, chercherCiqual, depuisOFF };
+  window.EcranRepas = { afficher, carteAccueil, donneesJour, ciqual, chercherCiqual, depuisOFF };
 })();

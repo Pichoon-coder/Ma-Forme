@@ -161,55 +161,213 @@
   // ================================================================
   //  ACCUEIL
   // ================================================================
+  const lundiDe = (d) => ajouterJours(d, -((new Date(d + "T12:00:00").getDay() + 6) % 7));
+  const sportFait = (j) => etat.seances.some((x) => x.date === j && x.terminee) || activitesDu(j).length > 0;
+  const minutesSport = (j) => (etat.seances.find((x) => x.date === j && x.terminee)?.duree_min || 0) + activitesRetenuesDu(j).reduce((t, a) => t + Number(a.minutes || 0), 0);
+  const enduranceDu = (j) => cardioFait(j)?.minutes || 0;
+
+  function prochaineEtape(s) {
+    const cands = [];
+    [1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50].forEach((k) => cands.push({ nom: `−${nb(k, k % 1 ? 1 : 0)} kg`, poids: s.depart - k }));
+    [5, 10, 15, 20].forEach((pc) => cands.push({ nom: `−${pc} %`, poids: s.depart * (1 - pc / 100) }));
+    return cands.filter((c) => c.poids < s.actuel - 0.01 && c.poids > s.objectif - 0.01).sort((a, b) => b.poids - a.poids)[0] || null;
+  }
+
+  function anneau(label, valeur, sur, part, couleur) {
+    const C2 = 2 * Math.PI * 40, d = (C2 * Math.max(0, Math.min(1, part))).toFixed(1);
+    return `<div class="anneau"><svg viewBox="0 0 100 100" role="img" aria-label="${esc(label)} : ${esc(valeur)} ${esc(sur)}">
+      <circle cx="50" cy="50" r="40" fill="none" stroke="var(--principal-clair)" stroke-width="10"/>
+      <circle cx="50" cy="50" r="40" fill="none" stroke="${couleur}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${d} ${C2.toFixed(1)}" transform="rotate(-90 50 50)"/>
+      <text x="50" y="50" text-anchor="middle" font-size="18" font-weight="700" fill="currentColor">${esc(valeur)}</text>
+      <text x="50" y="67" text-anchor="middle" font-size="11" fill="var(--doux)">${esc(sur)}</text></svg><div class="anneau-nom">${esc(label)}</div></div>`;
+  }
+
   function ecranAccueil() {
     const p = etat.profil, s = stats();
     const pesee = prochainePesee(), auj = aujourdhui();
-    const seance = P.seanceDuJour(p, auj, s.actuel, etat.lieuSport || p.lieu, { ...choixDuJour(auj, etat.lieuSport || p.lieu).actuel, cardioFait: cardioFait(auj) });
+    const lieu = etat.lieuSport || p.lieu || "maison";
+    const seance = P.seanceDuJour(p, auj, s.actuel, lieu, { ...choixDuJour(auj, lieu).actuel, cardioFait: cardioFait(auj) });
     const faite = etat.seances.find((x) => x.date === auj && x.terminee);
-    const bg = badges(s), gagnes = bg.filter((b) => b.ok), prochain = bg.find((b) => !b.ok);
+    const bg = badges(s), gagnes = bg.filter((b) => b.ok);
+    const etape = prochaineEtape(s);
     const rapide = s.rythme && s.rythme > C.rythmeMaxConseille;
+    const joursSport = p.jours_sport || [1, 3, 5];
+    const lundi = lundiDe(auj);
+    const peseeAujourdhui = pesee === auj && !etat.pesees.some((x) => x.date === auj);
+
+    // Prochaine séance si aujourd'hui = repos ou déjà faite
+    let prochaine = null;
+    if (seance.type === "repos" || faite) {
+      for (let i = 1; i <= 7; i++) {
+        const j = ajouterJours(auj, i);
+        if (joursSport.includes(new Date(j + "T12:00:00").getDay())) { prochaine = { date: j, s: P.seanceDuJour(p, j, s.actuel, lieu, {}) }; break; }
+      }
+    }
+    const sante = (etat.sante || []).find((x) => x.date === auj);
+    const lienMontre = p.cle_sante ? LIEN_SYNCHRO : "#profil-montre";
 
     ecran.innerHTML = `
-      <h2>Bonjour ${esc(p.prenom || "")} 👋</h2>
+      <div class="salut"><h2>Bonjour ${esc(p.prenom || "")}</h2>
+        <div class="doux">${dateFr(auj, { weekday: "long", day: "numeric", month: "long" })} · semaine ${Math.floor(s.semaines) + 1}</div></div>
+      <div class="carte message-jour" id="message-jour">…</div>
+
+      <div class="raccourcis">
+        <a href="#poids"><span>+</span>Pesée</a>
+        <a href="#repas"><span>+</span>Repas</a>
+        <a href="#sport"><span>▶</span>Séance</a>
+        <a href="${lienMontre}"><span>↻</span>Montre</a>
+      </div>
+
+      <a class="carte carte-lien" href="#repas">
+        <h3>Ma journée</h3>
+        <div class="anneaux" id="anneaux">${anneau("Calories", "…", "", 0, "var(--accent)")}${anneau("Sport", "…", "", 0, "#4f46e5")}${anneau("Repas", "…", "", 0, "var(--lilas)")}</div>
+        <div class="pied-carte"><span>Montre : <b>${sante?.pas ? Number(sante.pas).toLocaleString("fr-FR") + " pas" : "—"}</b></span>
+          <span>Pesée : <b>${peseeAujourdhui ? "aujourd'hui" : pesee === auj ? "faite" : dateFr(pesee, { weekday: "long" })}</b></span></div>
+      </a>
+
       <div class="carte mise-en-avant">
         <div class="doux">Perdu depuis le ${dateFr(p.date_depart)}</div>
         <div class="grand">${s.perdu >= 0 ? "−" : "+"}${nb(Math.abs(s.perdu))} kg</div>
-        <div>${nb(s.pourcent)} % de ton poids de départ · ${Math.floor(s.semaines)} semaines</div>
+        <div>${nb(s.actuel)} kg · IMC ${nb(s.imc)} · ${s.rythme == null ? "rythme à venir" : signe(-s.rythme, 2) + " kg/sem."}</div>
         <div class="barre"><div style="width:${s.progression}%"></div></div>
-        <div class="doux">${nb(s.progression, 0)} % du chemin vers ${nb(s.objectif)} kg · encore ${nb(Math.max(s.reste, 0))} kg</div>
+        <div class="doux">${nb(s.progression, 0)} % du chemin vers ${nb(s.objectif)} kg${s.dateObjectif ? ` · estimé ${dateFr(s.dateObjectif, { month: "short", year: "numeric" })}` : ""}</div>
+        ${etape ? `<div class="etape">Prochaine étape : <b>${etape.nom}</b> · encore <b>${nb(s.actuel - etape.poids)} kg</b></div>` : ""}
+      </div>
+      ${rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}
+
+      ${peseeAujourdhui ? `<div class="carte"><h3>⚖️ C'est le jour de la pesée !</h3><a class="bouton" href="#poids">Saisir mon poids</a></div>` : ""}
+
+      <div class="carte seance-accueil">
+        ${faite ? `<div style="flex:1"><h3>Séance du jour terminée</h3><div class="vert"><b>✓ Bravo !</b> ${faite.duree_min || "?"} min</div>
+            ${prochaine ? `<div class="doux">Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)}</div>` : ""}</div>`
+        : seance.type === "repos" ? `<div style="flex:1"><h3>Aujourd'hui : récupération</h3>
+            <div class="doux">${prochaine ? `Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)} (≈ ${prochaine.s.dureeEstimee} min)` : "Une marche tranquille fait du bien."}</div></div>
+            <a class="bouton petit secondaire" href="#sport">Voir</a>`
+        : `<div style="flex:1"><h3>${esc(seance.titre)}</h3><div class="doux">≈ ${seance.dureeEstimee} min · ${seance.lieu === "salle" ? "en salle" : "à la maison"}</div></div>
+            <button class="bouton petit" id="lancer">Lancer</button>`}
       </div>
 
-      <div class="grille">
-        <div class="carte"><div class="doux">Poids actuel</div><div class="moyen">${nb(s.actuel)} kg</div><div class="doux">${dateFr(s.dernier.date, { day: "numeric", month: "short" })}</div></div>
-        <div class="carte"><div class="doux">IMC</div><div class="moyen">${nb(s.imc)}</div><div class="doux">${P.classeImc(s.imc)}</div></div>
-        <div class="carte"><div class="doux">Rythme moyen</div><div class="moyen">${s.rythme == null ? "—" : signe(-s.rythme, 2)} kg</div><div class="doux">par semaine</div></div>
-        <div class="carte"><div class="doux">Objectif estimé</div><div class="moyen">${s.dateObjectif ? dateFr(s.dateObjectif, { month: "short", year: "numeric" }) : "—"}</div><div class="doux">au rythme actuel</div></div>
-      </div>
-      ${rapide ? `<div class="alerte" style="margin-top:12px">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}
+      <div class="carte"><h3>Ma semaine</h3><div class="bilan" id="bilan"><div class="doux">Chargement…</div></div></div>
 
-      <div class="carte" style="margin-top:12px">
-        ${pesee === auj && !etat.pesees.some((x) => x.date === auj)
-          ? `<h3>⚖️ C'est le jour de la pesée !</h3><a class="bouton" href="#poids">Saisir mon poids</a>`
-          : `<h3>⚖️ Prochaine pesée</h3><div>${dateFr(pesee, { weekday: "long", day: "numeric", month: "long" })}</div>`}
-      </div>
+      <a class="carte carte-lien" href="#repas"><h3>Calories de la semaine</h3><div id="barres-kcal" class="doux">Chargement…</div></a>
 
-      <div class="carte">
-        <h3>💪 Aujourd'hui : ${esc(seance.titre)}</h3>
-        <div class="doux">${seance.type === "repos" ? "Récupération" : `≈ ${seance.dureeEstimee} min · ${seance.lieu === "salle" ? "en salle" : "à la maison"} · niveau ${seance.nomNiveau}`}</div>
-        ${faite ? `<p class="vert"><b>✓ Séance terminée, bravo !</b></p>` : `<a class="bouton" href="#sport">Voir la séance</a>`}
-      </div>
+      <a class="carte carte-lien" href="#poids"><h3>Mon poids</h3><div class="graphe mini"><canvas id="g-mini"></canvas></div>
+        <div class="doux" id="tendance"></div></a>
 
-      <a class="carte carte-lien" href="#repas" id="carte-kcal"><h3>🍽️ Calories du jour</h3><div class="doux">Chargement…</div></a>
+      <div class="carte"><h3>Ma régularité</h3><div id="calendrier" class="doux">Chargement…</div></div>
 
-      <div class="carte"><h3>📈 Évolution</h3><div class="graphe mini"><canvas id="g-mini"></canvas></div></div>
-
-      <div class="carte">
-        <h3>🏅 Étapes franchies (${gagnes.length})</h3>
-        <div class="badges">${gagnes.map((b) => `<span class="badge gagne">${b.nom}</span>`).join("") || `<span class="doux">La première arrive vite !</span>`}</div>
-        ${prochain ? `<p class="doux" style="margin-bottom:0">Prochaine étape : <b>${prochain.nom}</b></p>` : ""}
+      <div class="carte"><h3>Séries et étapes</h3><div id="series"></div>
+        <div class="badges" style="margin-top:10px">${gagnes.map((b) => `<span class="badge gagne">${b.nom}</span>`).join("")}
+        ${bg.find((b) => !b.ok) ? `<span class="badge prochain">prochain : ${bg.find((b) => !b.ok).nom}</span>` : ""}</div>
       </div>`;
-    dessinerGraphe("g-mini", s, true);
-    window.EcranRepas?.carteAccueil(document.getElementById("carte-kcal"));
+
+    $("#lancer") && ($("#lancer").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
+    dessinerGraphe("g-mini", s, "accueil");
+    if (etape && s.rythme > 0.05) $("#tendance").textContent = `À ce rythme, ${etape.nom} vers le ${dateFr(ajouterJours(s.dernier.date, Math.round(((s.actuel - etape.poids) / s.rythme) * 7)), { day: "numeric", month: "long" })}`;
+    remplirAccueil({ p, s, auj, lundi, seance, faite, joursSport, peseeAujourdhui, prochaine });
+  }
+
+  async function remplirAccueil(c) {
+    const { p, s, auj, lundi, seance, faite, joursSport, peseeAujourdhui } = c;
+    const debutCal = ajouterJours(lundi, -84);
+    let repas = [], jour = null, sansRepas = false;
+    try { [repas, jour] = await Promise.all([DB.repasPeriode(debutCal), window.EcranRepas.donneesJour(auj)]); }
+    catch (e) { sansRepas = true; }
+    if (!ecran.querySelector("#anneaux")) return;   // on a changé d'écran entre-temps
+
+    const kcalJour = {}, repasJour = {};
+    repas.forEach((r) => { kcalJour[r.date] = (kcalJour[r.date] || 0) + Number(r.kcal || 0); (repasJour[r.date] ||= new Set()).add(r.repas); });
+    const principaux = (j) => ["petit_dej", "dejeuner", "diner"].filter((x) => repasJour[j]?.has(x)).length;
+    const objectifKcal = window.Calories.objectif(p, s.actuel).valeur;
+
+    // ---- Anneaux
+    const minSport = minutesSport(auj);
+    const cibleSport = seance.type === "repos" ? 30 : Math.max(seance.dureeEstimee || 30, 10);
+    const nbRepas = principaux(auj);
+    $("#anneaux").innerHTML =
+      (sansRepas ? anneau("Calories", "—", "", 0, "var(--accent)") : anneau("Calories", Math.round(jour.mange).toLocaleString("fr-FR"), "/ " + Math.round(jour.budget).toLocaleString("fr-FR"), jour.mange / jour.budget, jour.mange > jour.budget ? "#dc2626" : "var(--accent)")) +
+      anneau("Sport", String(minSport), `/ ${cibleSport} min`, minSport / cibleSport, "#4f46e5") +
+      anneau("Repas", String(nbRepas), "/ 3", nbRepas / 3, "var(--lilas)");
+
+    // ---- Message du jour
+    const h = new Date().getHours();
+    const endSem = [...Array(7)].map((_, i) => ajouterJours(lundi, i)).filter((j) => j <= auj).reduce((t, j) => t + enduranceDu(j), 0);
+    let msg;
+    if (peseeAujourdhui) msg = "C'est le jour de la pesée : le matin à jeun, avant le petit-déjeuner.";
+    else if (seance.type !== "repos" && !faite && h < 21) msg = `Ta séance « ${seance.titre} » t'attend, environ ${seance.dureeEstimee} min. Tu peux la lancer d'ici.`;
+    else if (!sansRepas && h >= 21 && nbRepas < 3) msg = "N'oublie pas de noter ton dîner pour garder un bilan juste.";
+    else if (!sansRepas && h >= 14 && nbRepas === 0) msg = "Aucun repas noté aujourd'hui : quelques secondes suffisent dans l'onglet Repas.";
+    else if (faite) msg = "Séance faite, bravo. Pense à bien t'hydrater et à manger des protéines ce soir.";
+    else if (endSem < 150) msg = `Jour de repos. ${150 - endSem} min d'endurance restent pour atteindre 150 min cette semaine : une marche de ${Math.min(30, 150 - endSem)} min aiderait.`;
+    else msg = "Objectif d'endurance de la semaine atteint. Profite de ta journée de récupération.";
+    $("#message-jour").textContent = msg;
+
+    // ---- Ma semaine vs semaine dernière
+    const semaine = (l) => [...Array(7)].map((_, i) => ajouterJours(l, i));
+    const sem = semaine(lundi), prec = semaine(ajouterJours(lundi, -7));
+    const pts = s.pts, avantLundi = (l) => [...pts].reverse().find((x) => x.date < l);
+    const derniere = [...pts].reverse().find((x) => x.date >= lundi && x.date <= sem[6]);
+    const dPoids = derniere && avantLundi(lundi) ? derniere.poids - avantLundi(lundi).poids : null;
+    const dernPrec = [...pts].reverse().find((x) => x.date >= prec[0] && x.date <= prec[6]);
+    const dPoidsPrec = dernPrec && avantLundi(prec[0]) ? dernPrec.poids - avantLundi(prec[0]).poids : null;
+    const seancesSem = sem.filter((j) => etat.seances.some((x) => x.date === j && x.terminee)).length;
+    const libres = sem.filter((j) => activitesRetenuesDu(j).length).length;
+    const endPrec = prec.reduce((t, j) => t + enduranceDu(j), 0);
+    const moy = (js) => { const v = js.filter((j) => kcalJour[j] > 0 && j < auj).map((j) => kcalJour[j]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const mS = moy(sem), mP = moy(prec);
+    const tuile = (label, val, cmp, cls) => `<div class="tuile"><div class="doux">${label}</div><div class="moyen">${val}</div><div class="petit-txt ${cls || ""}">${cmp}</div></div>`;
+    $("#bilan").innerHTML =
+      tuile("Poids", dPoids == null ? "—" : signe(dPoids) + " kg", dPoidsPrec == null ? "pas de pesée la sem. passée" : `sem. passée : ${signe(dPoidsPrec)} kg`, dPoids != null && dPoidsPrec != null ? (dPoids <= dPoidsPrec ? "vert" : "orange") : "") +
+      tuile("Séances", `${seancesSem} / ${joursSport.length}`, libres ? `+ ${libres} jour${libres > 1 ? "s" : ""} d'activité libre` : "programme de la semaine") +
+      tuile("Endurance", `${endSem} min`, `objectif 150 · sem. passée ${endPrec}`, endSem >= 150 ? "vert" : "") +
+      tuile("Calories / jour", mS == null ? "—" : Math.round(mS).toLocaleString("fr-FR"), mP == null ? `objectif ${objectifKcal.toLocaleString("fr-FR")}` : `${signe(Math.round(mS - mP) || 0, 0)} vs sem. passée`, mS != null && mS <= objectifKcal ? "vert" : mS != null ? "orange" : "");
+
+    // ---- Barres calories de la semaine
+    if (sansRepas) $("#barres-kcal").textContent = "Suivi des repas à activer (mise à jour SQL).";
+    else {
+      const max = Math.max(objectifKcal * 1.15, ...sem.map((j) => kcalJour[j] || 0));
+      const yv = (v) => 130 - (v / max) * 110;
+      const lettres = ["L", "M", "M", "J", "V", "S", "D"];
+      const barres = sem.map((j, i) => {
+        const v = kcalJour[j] || 0, hh = Math.max(v ? 3 : 0, 130 - yv(v));
+        const coul = j === auj ? "var(--principal-clair)" : v > objectifKcal ? "var(--accent)" : "var(--principal)";
+        return `<rect x="${8 + i * 46}" y="${130 - hh}" width="32" height="${hh}" rx="6" fill="${coul}"/>
+          <text x="${24 + i * 46}" y="148" text-anchor="middle" font-size="12" fill="var(--doux)" ${j === auj ? 'font-weight="700"' : ""}>${lettres[i]}</text>`;
+      }).join("");
+      const dessus = sem.filter((j) => j < auj && kcalJour[j] > objectifKcal).length;
+      $("#barres-kcal").innerHTML = `<svg viewBox="0 0 330 155" class="svg-large" role="img" aria-label="Calories mangées chaque jour de la semaine">
+        <line x1="0" y1="${yv(objectifKcal)}" x2="330" y2="${yv(objectifKcal)}" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>
+        <text x="328" y="${yv(objectifKcal) - 5}" text-anchor="end" font-size="11" fill="var(--accent-texte)">objectif ${objectifKcal.toLocaleString("fr-FR")}</text>${barres}</svg>
+        <div class="doux">${mS == null ? "Note tes repas pour voir ta semaine." : `Moyenne ${Math.round(mS).toLocaleString("fr-FR")} kcal/jour · ${dessus} jour${dessus > 1 ? "s" : ""} au-dessus de l'objectif`}</div>`;
+    }
+
+    // ---- Calendrier de régularité (13 semaines)
+    const niveaux = ["", "n1", "n2", "n3"];
+    let cases = "";
+    for (let i = 0; i < 91; i++) {
+      const j = ajouterJours(debutCal, i);
+      const n = j > auj ? -1 : (repasJour[j] ? 1 : 0) + (sportFait(j) ? 2 : 0);
+      cases += `<i class="${n < 0 ? "futur" : niveaux[n]}${j === auj ? " auj" : ""}" title="${dateFr(j, { day: "numeric", month: "short" })}"></i>`;
+    }
+    $("#calendrier").innerHTML = `<div class="calendrier">${cases}</div>
+      <div class="legende"><span><i class="n1"></i>repas notés</span><span><i class="n2"></i>sport</span><span><i class="n3"></i>les deux</span></div>`;
+
+    // ---- Séries
+    let serieRepas = 0;
+    for (let j = repasJour[auj] ? auj : ajouterJours(auj, -1); repasJour[j]; j = ajouterJours(j, -1)) serieRepas++;
+    let serieSport = 0;
+    for (let l = ajouterJours(lundi, -7); ; l = ajouterJours(l, -7)) {
+      const n = semaine(l).filter((j) => etat.seances.some((x) => x.date === j && x.terminee)).length;
+      if (n < joursSport.length || l < lundiDe(p.date_depart)) break; serieSport++;
+    }
+    if (seancesSem >= joursSport.length) serieSport++;
+    let seriePesee = 0;
+    for (let l = peseeAujourdhui || !etat.pesees.some((x) => x.date >= lundi) ? ajouterJours(lundi, -7) : lundi; ; l = ajouterJours(l, -7)) {
+      if (!etat.pesees.some((x) => x.date >= l && x.date <= ajouterJours(l, 6))) break; seriePesee++;
+    }
+    const ligne = (t, v) => `<div class="serie"><span>${t}</span><b>${v}</b></div>`;
+    $("#series").innerHTML = (sansRepas ? "" : ligne("Repas notés d'affilée", `${serieRepas} jour${serieRepas > 1 ? "s" : ""}`)) +
+      ligne("Semaines de sport complètes", serieSport) + ligne("Pesées sans oubli", `${seriePesee} semaine${seriePesee > 1 ? "s" : ""}`);
   }
 
   // ================================================================
@@ -284,6 +442,13 @@
     const data = s.pts.map((p) => ({ x: new Date(p.date + "T12:00:00").getTime(), y: p.poids }));
     const debut = data[0].x, fin = Math.max(data[data.length - 1].x, s.dateObjectif && !mini ? Math.min(new Date(s.dateObjectif).getTime(), data[data.length - 1].x + 120 * 864e5) : 0);
     const datasets = [{ label: "Poids", data, borderColor: coul, backgroundColor: coul + "22", fill: true, tension: 0.25, pointRadius: mini ? 0 : 4, borderWidth: 3 }];
+    if (mini === "accueil") {
+      const der = data[data.length - 1], finA = der.x + 42 * 864e5;
+      [5, 10].forEach((pc) => { const y = s.depart * (1 - pc / 100); if (y > s.objectif - 0.01 && y > s.actuel - 6) datasets.push({ label: `−${pc} %`, data: [{ x: debut, y }, { x: finA, y }], borderColor: "#818cf8", borderDash: [4, 4], pointRadius: 0, borderWidth: 1.5 }); });
+      if (s.rythme > 0.05) datasets.push({ label: "Tendance", data: [der, { x: finA, y: der.y - s.rythme * 6 }], borderColor: "#fb923c", borderDash: [3, 4], pointRadius: 0, borderWidth: 2 });
+      datasets[0].pointRadius = (c) => (c.dataIndex === data.length - 1 ? 5 : 0);
+      datasets[0].pointBackgroundColor = "#fb923c";
+    }
     if (!mini) {
       datasets.push({ label: "Objectif", data: [{ x: debut, y: s.objectif }, { x: fin, y: s.objectif }], borderColor: "#f59e0b", borderDash: [6, 6], pointRadius: 0, borderWidth: 2 });
       if (s.rythme > 0.05 && fin > data[data.length - 1].x) {
@@ -298,7 +463,7 @@
         responsive: true, maintainAspectRatio: false, animation: { duration: 600 },
         plugins: { legend: { display: !mini, labels: { color: doux, boxWidth: 12 } }, tooltip: { callbacks: { title: (it) => new Date(it[0].parsed.x).toLocaleDateString("fr-FR"), label: (it) => `${it.dataset.label} : ${nb(it.parsed.y)} kg` } } },
         scales: {
-          x: { type: "linear", min: debut, max: fin, grid: { color: bord }, ticks: { color: doux, maxTicksLimit: mini ? 4 : 6, callback: (v) => new Date(v).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) } },
+          x: { type: "linear", min: debut, max: mini === "accueil" ? data[data.length - 1].x + 42 * 864e5 : fin, grid: { color: bord }, ticks: { color: doux, maxTicksLimit: mini ? 4 : 6, callback: (v) => new Date(v).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) } },
           y: { grid: { color: bord }, ticks: { color: doux, callback: (v) => v + " kg" }, suggestedMin: mini ? undefined : s.objectif - 2 },
         },
       },
