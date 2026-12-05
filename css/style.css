@@ -158,3 +158,9 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .ch-reglage { padding: 8px 0; border-bottom: 1px solid var(--bord); }
 button.badge { cursor: pointer; color: var(--texte); font-size: .9rem; padding: 8px 12px; }
 [hidden] { display: none !important; }
+.puce-btn { padding: 8px 12px; border-radius: 99px; border: 1.5px solid var(--bord); background: var(--carte); color: var(--texte); font-size: .9rem; cursor: pointer; flex: none; }
+.mini-chrono { position: fixed; left: 10px; right: 10px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 15; display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 14px; color: #fff; background: var(--principal); box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; font-size: .95rem; }
+.mini-chrono span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini-chrono.phase-repos { background: #ea580c; }
+.mini-chrono.phase-prepa { background: #2563eb; }
+.mc-temps { font-weight: 800; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
