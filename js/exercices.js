@@ -14,6 +14,8 @@
 //               (genoux | dos | epaules | poignets)
 //   mesure    : "reps" (répétitions) ou "temps" (secondes / minutes)
 //   consigne  : explication courte
+//   sequence  : (cardio, facultatif) mouvements enchaînés par le chrono
+//               ex : [["Genoux hauts", 60], ["Pas chassés", 60]]
 //
 //  Le programme ne propose QUE les exercices compatibles avec le matériel
 //  coché, le niveau et les limitations de la personne.
@@ -156,7 +158,9 @@ window.EXERCICES = [
   { id: "natation", nom: "Natation / aquagym", groupe: "cardio", lieux: ["salle"], materiel: ["piscine"], impact: "faible", niveau: [0,4], eviter: [], mesure: "temps",
     consigne: "Activité en décharge : excellente pour les articulations." },
   { id: "cardio_maison", nom: "Circuit cardio doux sans matériel", groupe: "cardio", lieux: ["maison"], materiel: [], impact: "faible", niveau: [0,4], eviter: [], mesure: "temps",
-    consigne: "Enchaîner 1 min marche sur place genoux hauts / 1 min pas chassés / 1 min boxe dans le vide." },
+    consigne: "Enchaîner 1 min marche sur place genoux hauts / 1 min pas chassés / 1 min boxe dans le vide.",
+    // sequence : le chrono enchaîne ces mouvements [nom, secondes] en boucle, avec bip à chaque changement
+    sequence: [["Marche sur place genoux hauts", 60], ["Pas chassés", 60], ["Boxe dans le vide", 60], ["Montées de genoux alternées", 60], ["Marche sur place + bras en l'air", 60]] },
   { id: "jogging", nom: "Footing léger", groupe: "cardio", lieux: ["maison","salle"], materiel: ["exterieur"], impact: "fort", niveau: [3,4], eviter: ["genoux","dos"], mesure: "temps",
     consigne: "Alterner course lente et marche." },
 
