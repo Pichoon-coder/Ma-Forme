@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icone.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icone-180.png">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
   <header class="entete">
@@ -28,18 +28,21 @@
     <a href="#profil" data-onglet="profil"><span>👤</span>Profil</a>
   </nav>
 
+  <div id="mini-chrono" class="mini-chrono" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
   <!-- Bibliothèques externes (gratuites) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
-  <!-- Fichiers de l'appli : modifie surtout config.js et exercices.js -->
-  <script src="js/config.js"></script>
-  <script src="js/exercices.js"></script>
-  <script src="js/programme.js"></script>
-  <script src="js/chrono.js"></script>
-  <script src="js/db.js"></script>
-  <script src="js/app.js"></script>
+  <!-- Fichiers de l'appli : modifie surtout config.js et exercices.js
+       ?v=3 : augmente ce numéro après chaque modification pour forcer
+       la mise à jour sur les téléphones -->
+  <script src="js/config.js?v=3"></script>
+  <script src="js/exercices.js?v=3"></script>
+  <script src="js/programme.js?v=3"></script>
+  <script src="js/chrono.js?v=3"></script>
+  <script src="js/db.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>
