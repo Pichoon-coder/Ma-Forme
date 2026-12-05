@@ -80,10 +80,11 @@
     detruireGraphes();
     if (window.Chrono?.actif) window.Chrono.actif.vue = null;  // le chrono continue en fond
     if (!etat.user) return ecranConnexion();
-    if (!etat.profil) return ecranProfil(true);
+    if (!etat.profil) { document.body.classList.remove("sans-entete"); return ecranProfil(true); }
     const page = (location.hash || "#accueil").slice(1);
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === page));
     document.getElementById("onglets").hidden = false;
+    document.body.classList.remove("sans-entete");
     window.scrollTo(0, 0);
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" ? "sport" : page)));
     ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, profil: () => ecranProfil(false) }[page] || ecranAccueil)();
@@ -101,10 +102,11 @@
   // ================================================================
   function ecranConnexion(mode = "connexion") {
     document.getElementById("onglets").hidden = true;
+    document.body.classList.add("sans-entete");
     const peutCreer = C.inscriptionOuverte || DB.modeDemo;
     ecran.innerHTML = `
       <div class="connexion">
-        <div class="centre"><div style="font-size:3rem">💪</div><h2>${esc(C.nomAppli)}</h2>
+        <div class="centre"><img src="icone.svg?v=8" alt="" class="logo-connexion"><h2 class="nom-connexion">${esc(C.nomAppli)}</h2>
         <p class="doux">${mode === "inscription" ? "Crée ton compte" : "Connecte-toi pour suivre ta progression"}</p></div>
         ${DB.modeDemo ? `<div class="alerte">Mode démo : les données restent uniquement sur cet appareil. Renseigne Supabase dans <b>js/config.js</b> pour la vraie version en ligne.</div>` : ""}
         <form class="carte" id="f-cnx">
