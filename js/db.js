@@ -45,8 +45,10 @@
         return d;
       },
       async enregistrerProfil(p) {
-        const d = ok(await sb.from("profils").upsert({ ...p, id: user.id }).select().single());
-        return d;
+        // profil existant : simple mise à jour des champs envoyés (une page du profil n'envoie que les siens)
+        const { data: existe } = await sb.from("profils").select("id").eq("id", user.id).maybeSingle();
+        if (existe) return ok(await sb.from("profils").update(p).eq("id", user.id).select().single());
+        return ok(await sb.from("profils").insert({ ...p, id: user.id }).select().single());
       },
       async listerPesees() {
         return ok(await sb.from("pesees").select("*").eq("user_id", user.id).order("date"));
