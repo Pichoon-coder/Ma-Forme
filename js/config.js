@@ -4,7 +4,7 @@
 
 window.APP_CONFIG = {
   // Nom affiché en haut de l'appli
-  nomAppli: "Ma Forme",
+  nomAppli: "Bascule",
 
   // --- Connexion Supabase (base de données + comptes) -----------------
   // Laisse vide ("") pour utiliser le MODE DÉMO : les données restent
