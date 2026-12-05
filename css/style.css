@@ -204,3 +204,6 @@ button[disabled] { opacity: .4; }
 .menu-icone { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--fond); font-size: 1.3rem; }
 .rappel-ligne { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .rappel-ligne + .rappel-ligne { border-top: 1px solid var(--bord); }
+.guide { padding-left: 20px; margin: 0 0 12px; }
+.guide li { margin-bottom: 8px; font-size: .92rem; }
+.guide code, .carte code { background: var(--fond); padding: 1px 5px; border-radius: 5px; font-size: .85rem; }
