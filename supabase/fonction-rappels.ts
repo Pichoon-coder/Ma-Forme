@@ -1,0 +1,123 @@
+// =====================================================================
+//  FONCTION SUPABASE « rappels »  (Edge Functions > nom : rappels)
+//  - appelée toutes les 5 minutes par le planificateur (cron)
+//  - envoie les notifications "séance de sport" et "jour de pesée"
+//  - génère et garde elle-même ses clés de notification (rien à copier)
+//  À copier tel quel dans l'éditeur Supabase.
+// =====================================================================
+import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+
+const sb = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SB_SECRET_KEY")!,
+);
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info, x-cron-secret",
+};
+const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+async function reglage(cle: string) {
+  const { data } = await sb.from("reglages_prives").select("valeur").eq("cle", cle).maybeSingle();
+  return data?.valeur as string | undefined;
+}
+async function clesVapid() {
+  let pub = await reglage("vapid_public"), priv = await reglage("vapid_prive");
+  if (!pub || !priv) {
+    const k = webpush.generateVAPIDKeys();
+    pub = k.publicKey; priv = k.privateKey;
+    await sb.from("reglages_prives").upsert([{ cle: "vapid_public", valeur: pub }, { cle: "vapid_prive", valeur: priv }]);
+  }
+  webpush.setVapidDetails("mailto:rappels@ma-forme.app", pub, priv);
+  return pub;
+}
+
+// Date / jour / minutes dans le fuseau de la personne
+function maintenantLocal(fuseau: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: fuseau || "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
+  }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const jours: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return { date: `${p.year}-${p.month}-${p.day}`, jour: jours[p.weekday], minutes: Number(p.hour) * 60 + Number(p.minute) };
+}
+const enMinutes = (h?: string) => { const [a, b] = (h || "").split(":").map(Number); return isNaN(a) ? null : a * 60 + (b || 0); };
+// on envoie dans les 3 heures qui suivent l'heure choisie (si le cron a eu un raté)
+const dansLaFenetre = (now: number, h: number | null) => h != null && now >= h && now < h + 180;
+
+async function envoyer(userId: string, message: Record<string, string>) {
+  const { data: abos } = await sb.from("abonnements_push").select("*").eq("user_id", userId);
+  let ok = 0;
+  for (const a of abos || []) {
+    try {
+      await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(message), { TTL: 3600 });
+      ok++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await sb.from("abonnements_push").delete().eq("id", a.id); // appareil désabonné
+      else console.error("Échec d'envoi", code, (e as Error).message);
+    }
+  }
+  return ok;
+}
+
+async function tournee() {
+  const { data: profils } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true");
+  const bilan: string[] = [];
+  for (const p of profils || []) {
+    const t = maintenantLocal(p.fuseau);
+    const weekend = t.jour === 0 || t.jour === 6;
+
+    // --- Séance de sport
+    if (p.rappel_sport && (p.jours_sport || []).includes(t.jour) && p.rappel_sport_envoye !== t.date
+        && dansLaFenetre(t.minutes, enMinutes(weekend ? p.rappel_sport_weekend : p.rappel_sport_semaine))) {
+      const { data: faite } = await sb.from("seances").select("id").eq("user_id", p.id).eq("date", t.date).eq("terminee", true).maybeSingle();
+      if (!faite) {
+        await envoyer(p.id, { titre: "💪 C'est l'heure du sport !", corps: `${p.prenom || "Hey"}, ta séance du jour t'attend. Chaque séance compte !`, url: "./#sport", tag: "sport" });
+        bilan.push(`sport → ${p.prenom}`);
+      }
+      await sb.from("profils").update({ rappel_sport_envoye: t.date }).eq("id", p.id);
+    }
+
+    // --- Pesée
+    if (p.rappel_pesee && t.jour === Number(p.jour_pesee) && p.rappel_pesee_envoye !== t.date
+        && dansLaFenetre(t.minutes, enMinutes(p.rappel_pesee_heure))) {
+      const { data: pesee } = await sb.from("pesees").select("id").eq("user_id", p.id).eq("date", t.date).maybeSingle();
+      if (!pesee) {
+        await envoyer(p.id, { titre: "⚖️ Jour de pesée", corps: "À jeun, après être passé aux toilettes. Note ton poids dans l'appli !", url: "./#poids", tag: "pesee" });
+        bilan.push(`pesée → ${p.prenom}`);
+      }
+      await sb.from("profils").update({ rappel_pesee_envoye: t.date }).eq("id", p.id);
+    }
+  }
+  return bilan;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  try {
+    const url = new URL(req.url);
+    const cle = await clesVapid();
+
+    // 1) L'appli demande la clé publique pour s'abonner
+    if (url.searchParams.get("action") === "cle") return json({ cle });
+
+    // 2) Appel du planificateur (toutes les 5 min)
+    const secret = req.headers.get("x-cron-secret");
+    if (secret) {
+      if (secret !== (await reglage("cron_secret"))) return json({ erreur: "secret invalide" }, 401);
+      return json({ envoyes: await tournee() });
+    }
+
+    // 3) Notification de test demandée depuis l'appli par une personne connectée
+    const jeton = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data } = await sb.auth.getUser(jeton);
+    if (!data?.user) return json({ erreur: "non connecté" }, 401);
+    const n = await envoyer(data.user.id, { titre: "🔔 Test réussi", corps: "Les rappels de Ma Forme arriveront ici.", url: "./#profil", tag: "test" });
+    return json({ appareils: n });
+  } catch (e) {
+    console.error(e);
+    return json({ erreur: (e as Error).message }, 500);
+  }
+});
