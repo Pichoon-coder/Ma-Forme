@@ -74,6 +74,7 @@
       async listerFavoris() { return ok(await sb.from("aliments_favoris").select("*").eq("user_id", user.id).order("nom")); },
       async ajouterFavori(f) { return ok(await sb.from("aliments_favoris").upsert({ ...f, user_id: user.id }, { onConflict: "user_id,cle" }).select().single()); },
       async supprimerFavori(cle) { ok(await sb.from("aliments_favoris").delete().eq("user_id", user.id).eq("cle", cle)); },
+      async listerActivites(depuis) { return ok(await sb.from("activites").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
       async ajouterActivite(x) { return ok(await sb.from("activites").insert({ ...x, user_id: user.id }).select().single()); },
       async supprimerActivite(id) { ok(await sb.from("activites").delete().eq("id", id)); },
       // --- Notifications
@@ -173,6 +174,7 @@
       async listerFavoris() { return (donnees().donnees[user.id].favoris || []).slice().sort((a, b) => a.nom.localeCompare(b.nom)); },
       async ajouterFavori(f) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== f.cle); d.favoris.push({ ...f, id: uid() }); ecrire(db); return f; },
       async supprimerFavori(cle) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== cle); ecrire(db); },
+      async listerActivites(depuis) { return (donnees().donnees[user.id].activites || []).filter((x) => x.date >= depuis); },
       async ajouterActivite(x) { const db = donnees(); const d = db.donnees[user.id]; d.activites ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.activites.push(e); ecrire(db); return e; },
       async supprimerActivite(id) { const db = donnees(); const d = db.donnees[user.id]; d.activites = (d.activites || []).filter((x) => x.id !== id); ecrire(db); },
       async clePush() { throw new Error("Notifications indisponibles en mode démo."); },

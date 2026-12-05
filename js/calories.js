@@ -38,19 +38,30 @@
   };
 
   // Activités libres que l'on peut ajouter dans l'onglet Repas
+  // cardio: true = compte pour l'endurance du programme (séance libre)
+  // Équivalence OMS : 1 min d'effort soutenu (MET ≥ 6) = 2 min d'effort modéré
   const ACTIVITES_LIBRES = [
+    { id: "marche_rapide", nom: "Marche rapide", met: 4.3, cardio: true },
+    { id: "randonnee", nom: "Randonnée", met: 6.0, cardio: true },
+    { id: "course_lente", nom: "Footing / course lente", met: 7.0, cardio: true },
+    { id: "course", nom: "Course à pied", met: 9.0, cardio: true },
+    { id: "velo_balade", nom: "Vélo (balade)", met: 5.8, cardio: true },
+    { id: "velo_sport", nom: "Vélo sportif", met: 8.0, cardio: true },
+    { id: "velo_appart", nom: "Vélo d'appartement", met: 4.8, cardio: true },
+    { id: "elliptique", nom: "Vélo elliptique", met: 5.0, cardio: true },
+    { id: "rameur", nom: "Rameur", met: 4.8, cardio: true },
+    { id: "natation", nom: "Natation tranquille", met: 5.8, cardio: true },
+    { id: "aquagym", nom: "Aquagym", met: 5.5, cardio: true },
+    { id: "danse", nom: "Danse", met: 5.0, cardio: true },
+    { id: "foot", nom: "Football loisir", met: 7.0, cardio: true },
+    { id: "escaliers", nom: "Montée d'escaliers", met: 8.0, cardio: true },
     { id: "marche_lente", nom: "Marche tranquille", met: 2.8 },
-    { id: "marche_rapide", nom: "Marche rapide", met: 4.3 },
-    { id: "velo_balade", nom: "Vélo (balade)", met: 5.8 },
-    { id: "natation", nom: "Natation tranquille", met: 5.8 },
     { id: "jardinage", nom: "Jardinage", met: 3.8 },
     { id: "bricolage", nom: "Bricolage / travaux", met: 3.5 },
     { id: "menage", nom: "Ménage", met: 3.0 },
-    { id: "escaliers", nom: "Montée d'escaliers", met: 8.0 },
-    { id: "danse", nom: "Danse", met: 5.0 },
-    { id: "foot", nom: "Football loisir", met: 7.0 },
-    { id: "autre", nom: "Autre activité modérée", met: 4.0 },
+    { id: "autre", nom: "Autre activité modérée", met: 4.0, cardio: true },
   ];
+
 
   // ------------------------------------------------------------------
   //  PORTIONS PAR DÉFAUT (grammes) selon la famille Ciqual,

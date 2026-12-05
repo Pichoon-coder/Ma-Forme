@@ -129,6 +129,7 @@
       ]});
       const etir = parGroupe("etirement").slice(0, 3);
       if (etir.length) base.blocs.push({ titre: "Mobilité (facultatif, 5 min)", type: "retour", items: etir.map((e) => item(e, "30 s", null, 30)) });
+      if (options.cardioFait?.minutes) base.conseils.push(`✅ Séance libre enregistrée : ${options.cardioFait.libelle}. Bravo !`);
       base.dureeEstimee = 20;
       return base;
     }
@@ -169,7 +170,27 @@
     blocCardio.intensite = intensite;
     blocCardio.items.push(item(cardio, `${cardioMin} min`, intensite, cardioMin * 60));
     if (cardioMin >= 30 && cardios[1]) blocCardio.note = `Tu peux couper en deux : ${Math.round(cardioMin / 2)} min de ${cardio.nom.toLowerCase()} + ${Math.round(cardioMin / 2)} min de ${cardios[1].nom.toLowerCase()}.`;
-    base.blocs.push(blocCardio);
+
+    // Séance libre déjà faite ce jour-là (marche, course…) : l'endurance prévue
+    // est raccourcie, ou retirée si elle est couverte.
+    const fait = options.cardioFait;
+    let cardioRestant = cardioMin;
+    if (fait && fait.minutes > 0) {
+      cardioRestant = cardioMin - fait.minutes;
+      if (cardioRestant < 10) {
+        cardioRestant = 0;
+        base.enduranceFaite = true;
+        base.conseils.push(`✅ Endurance du jour couverte par ta séance libre (${fait.libelle}). Le cardio est retiré du programme.`);
+        if (type === "cardio") base.titre = "Gainage + mobilité";
+      } else {
+        blocCardio.minutes = cardioRestant;
+        blocCardio.titre = `Endurance — ${cardioRestant} min (${fait.minutes} min déjà faites)`;
+        blocCardio.items[0] = { ...blocCardio.items[0], detail: `${cardioRestant} min`, duree: cardioRestant * 60 };
+        delete blocCardio.note;
+        base.conseils.push(`Ta séance libre (${fait.libelle}) compte déjà ${fait.minutes} min d'endurance.`);
+      }
+    }
+    if (cardioRestant > 0) base.blocs.push(blocCardio);
 
     // Gainage en séance endurance
     if (type === "cardio") {
@@ -188,7 +209,7 @@
     if ((profil.limitations || []).length) base.conseils.push("Exercices adaptés à : " + profil.limitations.join(", ") + ". Arrête un exercice s'il réveille une douleur.");
     base.conseils.push(`Objectif endurance cette semaine : ${cardioSemaine} min (semaine ${semaine} du programme).`);
 
-    base.dureeEstimee = 10 + cardioMin + (type === "cardio" ? 8 : base.blocs[1].items.length * 3);
+    base.dureeEstimee = 10 + cardioRestant + (type === "cardio" ? 8 : base.blocs[1].items.length * 3);
     return base;
   }
 

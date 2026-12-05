@@ -34,7 +34,7 @@
   // ---------------- Table Ciqual (chargée une fois) ----------------
   async function ciqual() {
     if (ciq) return ciq;
-    const r = await fetch("data/ciqual.json?v=10");
+    const r = await fetch("data/ciqual.json?v=11");
     const d = await r.json();
     d.liste = d.aliments.map(([code, nom, groupe, kcal, p, g, l]) => ({
       source: "ciqual", code: String(code), cle: "ciqual:" + code, nom, groupe,
@@ -188,11 +188,12 @@
       if (!confirm("Retirer cet aliment ?")) return;
       await A().DB.supprimerEntree(b.dataset.supprEntree); afficher();
     }));
-    $$("[data-suppr-act]").forEach((b) => (b.onclick = async () => { await A().DB.supprimerActivite(b.dataset.supprAct); afficher(); }));
+    $$("[data-suppr-act]").forEach((b) => (b.onclick = async () => { await A().DB.supprimerActivite(b.dataset.supprAct); await A().rafraichirActivites(); afficher(); }));
     A().$("#f-act").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target), act = K().ACTIVITES_LIBRES.find((a) => a.id === f.get("act"));
       await A().DB.ajouterActivite({ date, type: act.id, nom: act.nom, minutes: Number(f.get("min")) || 30, met: act.met });
+      await A().rafraichirActivites();
       A().toast("Activité ajoutée 🔥"); afficher();
     };
   }

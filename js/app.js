@@ -86,15 +86,15 @@
     document.getElementById("onglets").hidden = false;
     document.body.classList.remove("sans-entete");
     window.scrollTo(0, 0);
-    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page)));
-    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), profil: () => ecranProfil(false) }[page] || ecranAccueil)();
+    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page.startsWith("profil") ? "profil" : page)));
+    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
   }
   window.addEventListener("hashchange", router);
 
   async function chargerDonnees() {
     etat.profil = await DB.lireProfil();
-    if (etat.profil) [etat.pesees, etat.seances] = await Promise.all([DB.listerPesees(), DB.listerSeances()]);
+    if (etat.profil) [etat.pesees, etat.seances, etat.activites] = await Promise.all([DB.listerPesees(), DB.listerSeances(), chargerActivites()]);
   }
 
   // ================================================================
@@ -164,7 +164,7 @@
   function ecranAccueil() {
     const p = etat.profil, s = stats();
     const pesee = prochainePesee(), auj = aujourdhui();
-    const seance = P.seanceDuJour(p, auj, s.actuel, etat.lieuSport || p.lieu, choixDuJour(auj, etat.lieuSport || p.lieu).actuel);
+    const seance = P.seanceDuJour(p, auj, s.actuel, etat.lieuSport || p.lieu, { ...choixDuJour(auj, etat.lieuSport || p.lieu).actuel, cardioFait: cardioFait(auj) });
     const faite = etat.seances.find((x) => x.date === auj && x.terminee);
     const bg = badges(s), gagnes = bg.filter((b) => b.ok), prochain = bg.find((b) => !b.ok);
     const rapide = s.rythme && s.rythme > C.rythmeMaxConseille;
@@ -322,6 +322,22 @@
     };
   }
 
+
+  // ---------------- Séances libres (activités ajoutées par la personne) ----------------
+  async function chargerActivites() {
+    try { return await DB.listerActivites(ajouterJours(aujourdhui(), -70)); }
+    catch (e) { etat.activitesIndispo = true; return []; }
+  }
+  async function rafraichirActivites() { etat.activites = await chargerActivites(); }
+  const activitesDu = (date) => (etat.activites || []).filter((a) => a.date === date);
+  // Minutes d'endurance "équivalent effort modéré" (OMS : 1 min soutenue = 2 min modérées)
+  function cardioFait(date) {
+    const cardio = activitesDu(date).filter((a) => window.Calories.ACTIVITES_LIBRES.find((x) => x.id === a.type)?.cardio);
+    if (!cardio.length) return null;
+    const minutes = cardio.reduce((t, a) => t + Number(a.minutes) * (Number(a.met) >= 6 ? 2 : 1), 0);
+    return { minutes, libelle: cardio.map((a) => `${a.nom.toLowerCase()} ${a.minutes} min`).join(" + ") };
+  }
+
   // ================================================================
   //  SPORT
   // ================================================================
@@ -332,7 +348,7 @@
     const date = etat.dateSport, auj = aujourdhui();
     const enreg = etat.seances.find((x) => x.date === date);
     const choix = choixDuJour(date, etat.lieuSport);
-    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport, choix.actuel);
+    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport, { ...choix.actuel, cardioFait: cardioFait(date) });
     const modifiable = seance.type !== "repos" && !enreg?.terminee;
 
     // Semaine (lundi -> dimanche) contenant la date choisie
@@ -341,7 +357,8 @@
     const jours = [...Array(7)].map((_, i) => ajouterJours(lundi, i));
     const joursSport = p.jours_sport || [1, 3, 5];
     const faitesSemaine = etat.seances.filter((x) => x.terminee && x.date >= lundi && x.date <= jours[6]);
-    const minutesSemaine = faitesSemaine.reduce((t, x) => t + (x.duree_min || 0), 0);
+    const libresSemaine = (etat.activites || []).filter((a) => a.date >= lundi && a.date <= jours[6]);
+    const minutesSemaine = faitesSemaine.reduce((t, x) => t + (x.duree_min || 0), 0) + libresSemaine.reduce((t, a) => t + Number(a.minutes || 0), 0);
     const cocheKey = "coches_" + date;
     const coches = new Set(JSON.parse(localStorage.getItem(cocheKey) || "[]"));
     let n = 0;
@@ -360,11 +377,11 @@
       </div>
       <div class="semaine">${jours.map((j) => {
         const jd = new Date(j + "T12:00:00").getDay();
-        const fait = etat.seances.some((x) => x.date === j && x.terminee);
+        const fait = etat.seances.some((x) => x.date === j && x.terminee) || activitesDu(j).length > 0;
         return `<div class="jour ${j === auj ? "aujourdhui" : ""} ${j === date ? "choisi" : ""} ${fait ? "fait" : ""}" data-jour="${j}">
           ${JOURS_COURTS[jd]}<b>${joursSport.includes(jd) ? "💪" : "·"}</b></div>`;
       }).join("")}</div>
-      <p class="doux centre">${faitesSemaine.length}/${joursSport.length} séances · ${minutesSemaine} min cette semaine</p>
+      <p class="doux centre">${faitesSemaine.length}/${joursSport.length} séances${libresSemaine.length ? ` + ${libresSemaine.length} libre${libresSemaine.length > 1 ? "s" : ""}` : ""} · ${minutesSemaine} min cette semaine</p>
 
       <div class="carte">
         <h3>${esc(seance.titre)} — ${dateFr(date, { weekday: "long", day: "numeric", month: "long" })}</h3>
@@ -406,6 +423,21 @@
           <button class="bouton">Valider la séance</button>
         </form>`}
 
+      ${date <= auj ? `<div class="carte">
+        <h3>➕ Séance libre</h3>
+        <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
+        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}</div></div>
+          <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
+        ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b>.</p>` : `
+        <form id="f-libre" style="margin-top:8px">
+          <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
+          <div class="ligne" style="margin-top:8px">
+            <input name="min" type="number" min="1" max="600" value="30" inputmode="numeric" aria-label="Durée en minutes"><span style="flex:none">min</span>
+            <button class="bouton petit" style="flex:none">Ajouter</button>
+          </div>
+        </form>`}
+      </div>` : ""}
+
       <div class="alerte">
         <b>Sécurité :</b> arrête immédiatement et consulte en cas de douleur dans la poitrine, malaise, vertige, palpitations ou essoufflement inhabituel.
         Avec un IMC ≥ 35, la HAS conseille un avis médical avant les efforts intenses.
@@ -420,6 +452,21 @@
       c.closest(".exo").classList.toggle("coche", c.checked);
     }));
     $("#guidee") && ($("#guidee").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
+    $("#f-libre") && ($("#f-libre").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target), act = window.Calories.ACTIVITES_LIBRES.find((x) => x.id === fd.get("act"));
+      try {
+        await DB.ajouterActivite({ date, type: act.id, nom: act.nom, minutes: Number(fd.get("min")) || 30, met: act.met });
+        await rafraichirActivites();
+        const cf = cardioFait(date);
+        toast(cf ? `Séance libre ajoutée 💪 (${cf.minutes} min d'endurance comptées)` : "Activité ajoutée ✓", 4000);
+        router();
+      } catch (err) { toast("Erreur : " + err.message, 5000); }
+    });
+    $$("[data-suppr-libre]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Supprimer cette séance libre ?")) return;
+      await DB.supprimerActivite(b.dataset.supprLibre); await rafraichirActivites(); router();
+    }));
     const appliquerChoix = (nouveau) => { choix.enregistrer(nouveau); localStorage.removeItem(cocheKey); router(); };
     $("#changer") && ($("#changer").onclick = () => appliquerChoix({ variante: (choix.actuel.variante || 0) + 1, remplacements: {} }));
     $("#annuler") && ($("#annuler").onclick = () => { choix.annuler(); localStorage.removeItem(cocheKey); router(); });
@@ -470,152 +517,209 @@
   // ================================================================
   //  PROFIL (sert aussi de 1re connexion)
   // ================================================================
-  function ecranProfil(premiere) {
+  // Menu du profil : une page par thème
+  const SECTIONS_PROFIL = [
+    { id: "infos", icone: "👤", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
+    { id: "poids", icone: "⚖️", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
+    { id: "programme", icone: "💪", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
+    { id: "calories", icone: "🍽️", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : " (auto)") : "À activer (mise à jour SQL)" },
+    { id: "rappels", icone: "🔔", titre: "Rappels & notifications", resume: (p) => [p.rappel_sport && "sport", p.rappel_pesee && "pesée", (p.rappel_pdj || p.rappel_dej || p.rappel_din) && "repas"].filter(Boolean).join(", ") || "Aucun rappel actif" },
+    { id: "compte", icone: "🔐", titre: "Mon compte", resume: () => etat.user.email },
+  ];
+
+  function menuProfil() {
+    const p = etat.profil;
+    ecran.innerHTML = `
+      <div class="profil-tete">
+        <img src="icone.svg?v=11" alt="" class="logo-entete" style="width:56px;height:56px;border-radius:14px">
+        <div><h2 style="margin:0">${esc(p.prenom || "Mon profil")}</h2><div class="doux">${esc(etat.user.email)}${DB.modeDemo ? " · mode démo" : ""}</div></div>
+      </div>
+      <nav class="menu-profil">${SECTIONS_PROFIL.map((sct) => `
+        <a href="#profil-${sct.id}" class="menu-ligne">
+          <span class="menu-icone" aria-hidden="true">${sct.icone}</span>
+          <span style="flex:1"><b>${sct.titre}</b><br><span class="doux">${esc(sct.resume(p))}</span></span>
+          <span aria-hidden="true" class="doux">›</span>
+        </a>`).join("")}
+      </nav>`;
+  }
+
+  function ecranProfil(premiere, section) {
+    if (!premiere && !section) return menuProfil();
     const p = etat.profil || { jour_pesee: 1, niveau: "sedentaire", lieu: "maison", jours_sport: [1, 3, 5], duree_seance: 45, limitations: [], materiel_maison: ["chaise", "exterieur"], materiel_salle: ["velo", "tapis_course", "elliptique", "presse", "chest_press", "tirage_vertical", "rowing_machine", "halteres", "exterieur"] };
     document.getElementById("onglets").hidden = premiere;
+    const voir = (k) => premiere || section === k;
+    const sct = SECTIONS_PROFIL.find((x) => x.id === section);
+    if (!premiere && !sct) { location.hash = "#profil"; return; }
     const avecCalories = DB.modeDemo || (etat.profil && "objectif_kcal" in etat.profil);
-    const avecRappels = DB.modeDemo || (etat.profil && "rappel_sport" in etat.profil) || (premiere && etat.colonnesRappel);
+    const avecRappels = DB.modeDemo || (etat.profil && "rappel_sport" in etat.profil);
+    const avecRappelsRepas = DB.modeDemo || (etat.profil && "rappel_pdj" in etat.profil);
     const coche = (liste, v) => ((liste || []).includes(v) ? "checked" : "");
     const puces = (nom, options, valeurs, type = "checkbox") => `<div class="puces">${options.map(([v, l]) =>
-      `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div>`;
+      `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div><input type="hidden" name="_groupe" value="${nom}">`;
     const matos = (lieu, valeurs) => puces("materiel_" + lieu, window.MATERIEL.filter((m) => m.lieux.includes(lieu)).map((m) => [m.id, m.nom]), valeurs);
     const ordreJours = [1, 2, 3, 4, 5, 6, 0];
+    const rappel = (nom, label, heureNom, heureDefaut) => `
+      <div class="rappel-ligne">
+        <label class="puce" style="flex:1"><input type="checkbox" name="${nom}" ${p[nom] ? "checked" : ""}><span>${label}</span></label>
+        <input type="time" name="${heureNom}" value="${p[heureNom] || heureDefaut}" aria-label="Heure ${label}" style="width:110px;flex:none">
+      </div><input type="hidden" name="_bool" value="${nom}">`;
 
+    const formulaire = `
+      ${voir("infos") ? `<div class="carte">
+        <h3>👤 Moi</h3>
+        <label>Prénom</label><input name="prenom" value="${esc(p.prenom)}" required>
+        <div class="ligne">
+          <div><label>Sexe</label><select name="sexe"><option value="homme" ${p.sexe === "homme" ? "selected" : ""}>Homme</option><option value="femme" ${p.sexe === "femme" ? "selected" : ""}>Femme</option></select></div>
+          <div><label>Date de naissance</label><input type="date" name="date_naissance" value="${p.date_naissance || ""}"></div>
+        </div>
+        <label>Taille (cm)</label><input type="number" name="taille_cm" min="100" max="250" value="${p.taille_cm || ""}" inputmode="numeric" required>
+      </div>` : ""}
+
+      ${voir("poids") ? `<div class="carte">
+        <h3>⚖️ Poids</h3>
+        <div class="ligne">
+          <div><label>Poids au départ (kg)</label><input type="number" name="poids_depart" step="0.1" value="${p.poids_depart || ""}" inputmode="decimal" required></div>
+          <div><label>Date de départ</label><input type="date" name="date_depart" value="${p.date_depart || aujourdhui()}" max="${aujourdhui()}" required></div>
+        </div>
+        ${premiere ? `<label>Poids actuel (kg) — si tu as déjà commencé</label><input type="number" name="poids_actuel" step="0.1" inputmode="decimal">` : ""}
+        <label>Objectif de poids (kg)</label><input type="number" name="poids_objectif" step="0.1" value="${p.poids_objectif || ""}" inputmode="decimal" required>
+        <p class="doux" id="aide-objectif"></p>
+        <label>Jour de pesée</label>
+        ${puces("jour_pesee", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jour_pesee, "radio")}
+      </div>` : ""}
+
+      ${voir("programme") ? `<div class="carte">
+        <h3>🏃 Condition physique</h3>
+        <label>Niveau actuel</label>
+        <select name="niveau">${Object.entries(NIVEAUX).map(([v, l]) => `<option value="${v}" ${p.niveau === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <label>Zones sensibles / douleurs (le programme les ménage)</label>
+        ${puces("limitations", Object.entries(LIMITATIONS), p.limitations)}
+      </div>
+      <div class="carte">
+        <h3>📅 Organisation</h3>
+        <label>Lieu habituel</label>
+        ${puces("lieu", [["maison", "🏠 Maison"], ["salle", "🏋️ Salle"]], p.lieu, "radio")}
+        <label>Jours de sport</label>
+        ${puces("jours_sport", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jours_sport)}
+        <label>Durée maximale d'une séance</label>
+        ${puces("duree_seance", [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75 min"]], p.duree_seance, "radio")}
+      </div>
+      <div class="carte"><h3>🏠 Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
+      <div class="carte"><h3>🏋️ Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>` : ""}
+
+      ${voir("calories") && !premiere ? (avecCalories ? `<div class="carte">
+        <h3>🍽️ Calories</h3>
+        <label>Ta journée, hors sport</label>
+        <select name="activite_quotidienne">${Object.entries(window.Calories.R.activites).map(([v, o]) => `<option value="${v}" ${(p.activite_quotidienne || "assis") === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
+        <label>Objectif par jour (kcal) — laisse vide pour le calcul automatique</label>
+        <input type="number" name="objectif_kcal" min="1000" max="5000" step="10" inputmode="numeric" value="${p.objectif_kcal || ""}" placeholder="${window.Calories.objectif(p, stats().actuel).objectif} (calcul auto)">
+        <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.R.deficit} kcal, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
+      </div>` : `<div class="alerte">Le suivi des calories demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b> dans Supabase.</div>`) : ""}
+
+      ${voir("rappels") && !premiere ? (avecRappels ? `<div class="carte">
+        <h3>💪 Sport</h3>
+        <label class="puce"><input type="checkbox" name="rappel_sport" ${p.rappel_sport ? "checked" : ""}><span>Me rappeler ma séance (jours de sport)</span></label><input type="hidden" name="_bool" value="rappel_sport">
+        <div class="ligne">
+          <div><label>En semaine à</label><input type="time" name="rappel_sport_semaine" value="${p.rappel_sport_semaine || "17:15"}"></div>
+          <div><label>Le week-end à</label><input type="time" name="rappel_sport_weekend" value="${p.rappel_sport_weekend || "09:00"}"></div>
+        </div>
+      </div>
+      <div class="carte">
+        <h3>⚖️ Pesée</h3>
+        ${rappel("rappel_pesee", "Le jour de pesée", "rappel_pesee_heure", "08:00")}
+      </div>
+      <div class="carte">
+        <h3>🍽️ Repas</h3>
+        ${avecRappelsRepas ? `
+          ${rappel("rappel_pdj", "☕ Petit-déjeuner", "rappel_pdj_heure", "08:30")}
+          ${rappel("rappel_dej", "🍽️ Déjeuner", "rappel_dej_heure", "13:00")}
+          ${rappel("rappel_din", "🌙 Dîner", "rappel_din_heure", "20:00")}
+          <p class="doux" style="margin-bottom:0">Le rappel n'est envoyé que si le repas n'est pas encore noté.</p>`
+          : `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-4.sql</b>.</p>`}
+      </div>
+      <p class="doux" style="margin:0 4px 12px">Pas de rappel si la séance est déjà faite ou la pesée déjà notée.</p>` : `<div class="alerte">Les rappels demandent la mise à jour SQL <b>mise-a-jour-2.sql</b>.</div>`) : ""}`;
+
+    const aFormulaire = section !== "compte";
     ecran.innerHTML = `
-      ${premiere ? `<h2>Bienvenue ! 👋</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>` : `<h2>Mon profil</h2>`}
-      <form id="f-profil">
-        <div class="carte">
-          <h3>Moi</h3>
-          <label>Prénom</label><input name="prenom" value="${esc(p.prenom)}" required>
-          <div class="ligne">
-            <div><label>Sexe</label><select name="sexe"><option value="homme" ${p.sexe === "homme" ? "selected" : ""}>Homme</option><option value="femme" ${p.sexe === "femme" ? "selected" : ""}>Femme</option></select></div>
-            <div><label>Date de naissance</label><input type="date" name="date_naissance" value="${p.date_naissance || ""}"></div>
-          </div>
-          <label>Taille (cm)</label><input type="number" name="taille_cm" min="100" max="250" value="${p.taille_cm || ""}" inputmode="numeric" required>
-        </div>
-
-        <div class="carte">
-          <h3>Poids</h3>
-          <div class="ligne">
-            <div><label>Poids au départ (kg)</label><input type="number" name="poids_depart" step="0.1" value="${p.poids_depart || ""}" inputmode="decimal" required></div>
-            <div><label>Date de départ</label><input type="date" name="date_depart" value="${p.date_depart || aujourdhui()}" max="${aujourdhui()}" required></div>
-          </div>
-          ${premiere ? `<label>Poids actuel (kg) — si tu as déjà commencé</label><input type="number" name="poids_actuel" step="0.1" inputmode="decimal">` : ""}
-          <label>Objectif de poids (kg)</label><input type="number" name="poids_objectif" step="0.1" value="${p.poids_objectif || ""}" inputmode="decimal" required>
-          <p class="doux" id="aide-objectif"></p>
-          <label>Jour de pesée</label>
-          ${puces("jour_pesee", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jour_pesee, "radio")}
-        </div>
-
-        <div class="carte">
-          <h3>Condition physique</h3>
-          <label>Niveau actuel</label>
-          <select name="niveau">${Object.entries(NIVEAUX).map(([v, l]) => `<option value="${v}" ${p.niveau === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-          <label>Zones sensibles / douleurs (le programme les ménage)</label>
-          ${puces("limitations", Object.entries(LIMITATIONS), p.limitations)}
-        </div>
-
-        <div class="carte">
-          <h3>Programme sportif</h3>
-          <label>Lieu habituel</label>
-          ${puces("lieu", [["maison", "🏠 Maison"], ["salle", "🏋️ Salle"]], p.lieu, "radio")}
-          <label>Jours de sport</label>
-          ${puces("jours_sport", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jours_sport)}
-          <label>Durée maximale d'une séance</label>
-          ${puces("duree_seance", [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75 min"]], p.duree_seance, "radio")}
-        </div>
-
-        <div class="carte"><h3>🏠 Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
-        <div class="carte"><h3>🏋️ Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>
-
-        ${!premiere && avecCalories ? `<div class="carte">
-          <h3>🍽️ Calories</h3>
-          <label>Ta journée, hors sport</label>
-          <select name="activite_quotidienne">${Object.entries(window.Calories.R.activites).map(([v, o]) => `<option value="${v}" ${(p.activite_quotidienne || "assis") === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
-          <label>Objectif par jour (kcal) — laisse vide pour le calcul automatique</label>
-          <input type="number" name="objectif_kcal" min="1000" max="5000" step="10" inputmode="numeric" value="${p.objectif_kcal || ""}" placeholder="${window.Calories.objectif(p, stats().actuel).objectif} (calcul auto)">
-          <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.R.deficit} kcal, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
-        </div>` : ""}
-
-        ${!premiere && avecRappels ? `<div class="carte">
-          <h3>🔔 Rappels</h3>
-          <label class="puce"><input type="checkbox" name="rappel_sport" ${p.rappel_sport ? "checked" : ""}><span>💪 Me rappeler ma séance (jours de sport)</span></label>
-          <div class="ligne">
-            <div><label>En semaine à</label><input type="time" name="rappel_sport_semaine" value="${p.rappel_sport_semaine || "17:15"}"></div>
-            <div><label>Le week-end à</label><input type="time" name="rappel_sport_weekend" value="${p.rappel_sport_weekend || "09:00"}"></div>
-          </div>
-          <label class="puce" style="margin-top:12px"><input type="checkbox" name="rappel_pesee" ${p.rappel_pesee ? "checked" : ""}><span>⚖️ Me rappeler la pesée (jour de pesée)</span></label>
-          <div class="ligne"><div><label>Heure du rappel de pesée</label><input type="time" name="rappel_pesee_heure" value="${p.rappel_pesee_heure || "08:00"}"></div><div></div></div>
-          <p class="doux" style="margin-bottom:0">Pas de rappel si la séance est déjà faite ou la pesée déjà notée. Pense à activer les notifications sur ton téléphone (plus bas).</p>
-        </div>` : ""}
-
-        <button class="bouton">${premiere ? "C'est parti !" : "Enregistrer"}</button>
-      </form>
-
-      ${premiere ? `<button class="lien" id="deco">Se déconnecter</button>` : `
-        <h2>Compte</h2>
+      ${premiere ? `<h2>Bienvenue ! 👋</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>`
+        : `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div><h2>${sct.icone} ${sct.titre}</h2>`}
+      ${aFormulaire ? `<form id="f-profil">${formulaire}<button class="bouton">${premiere ? "C'est parti !" : "Enregistrer"}</button></form>` : ""}
+      ${voir("rappels") && !premiere ? `<h2>📱 Notifications sur cet appareil</h2><div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>` : ""}
+      ${premiere ? `<button class="lien" id="deco">Se déconnecter</button>` : ""}
+      ${section === "compte" ? `
         <div class="carte">
           <div class="doux">Connecté : <b>${esc(etat.user.email)}</b>${DB.modeDemo ? " (mode démo)" : ""}</div>
           <div class="doux">Niveau du programme : <b>${P.NOMS_NIVEAU[P.niveauEffectif(p)]}</b> (s'ajuste à ton ressenti)</div>
+        </div>
+        <div class="carte">
+          <h3>🔑 Mot de passe</h3>
           <label>Nouveau mot de passe</label><input type="password" id="nv-mdp" minlength="6" autocomplete="new-password">
           <label class="voir-mdp"><input type="checkbox" class="afficher-mdp"> Afficher le mot de passe</label>
           <button class="bouton secondaire" id="chg-mdp">Changer le mot de passe</button>
+        </div>
+        <div class="carte">
+          <h3>📤 Mes données</h3>
           <button class="bouton secondaire" id="export">Exporter mes pesées (CSV)</button>
         </div>
-        <h2>Notifications sur cet appareil</h2>
-        <div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>
-        <div class="carte">
-          <button class="bouton danger" id="deco">Se déconnecter</button>
-        </div>`}`;
+        <div class="carte"><button class="bouton danger" id="deco">Se déconnecter</button></div>` : ""}`;
+    window.scrollTo(0, 0);
 
-    const majAide = () => {
-      const t = Number($("[name=taille_cm]").value), d = Number($("[name=poids_depart]").value);
-      if (!t || !d) return ($("#aide-objectif").textContent = "");
-      const pour = (imc) => nb(imc * (t / 100) ** 2);
-      $("#aide-objectif").innerHTML = `Repères : −10 % du départ = <b>${nb(d * 0.9)} kg</b> (1re étape conseillée) · IMC 30 = <b>${pour(30)} kg</b> · IMC 25 = <b>${pour(25)} kg</b>`;
-    };
-    ["taille_cm", "poids_depart"].forEach((n) => $(`[name=${n}]`).addEventListener("input", majAide));
-    majAide();
-    if (!premiere) blocNotifications();
-
-    $("#f-profil").onsubmit = async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      const liste = (n) => f.getAll(n);
-      const d = {
-        prenom: f.get("prenom").trim(), sexe: f.get("sexe"), date_naissance: f.get("date_naissance") || null,
-        taille_cm: Number(f.get("taille_cm")), poids_depart: Number(f.get("poids_depart")), date_depart: f.get("date_depart"),
-        poids_objectif: Number(f.get("poids_objectif")), jour_pesee: Number(f.get("jour_pesee") ?? 1),
-        niveau: f.get("niveau"), limitations: liste("limitations"), lieu: f.get("lieu") || "maison",
-        jours_sport: liste("jours_sport").map(Number), duree_seance: Number(f.get("duree_seance") || 45),
-        materiel_maison: liste("materiel_maison"), materiel_salle: liste("materiel_salle"),
+    if ($("#aide-objectif")) {
+      const majAide = () => {
+        const t = Number($("[name=taille_cm]")?.value || p.taille_cm), d = Number($("[name=poids_depart]").value);
+        if (!t || !d) return ($("#aide-objectif").textContent = "");
+        const pour = (imc) => nb(imc * (t / 100) ** 2);
+        $("#aide-objectif").innerHTML = `Repères : −10 % du départ = <b>${nb(d * 0.9)} kg</b> (1re étape conseillée) · IMC 30 = <b>${pour(30)} kg</b> · IMC 25 = <b>${pour(25)} kg</b>`;
       };
-      if (avecCalories && !premiere) {
-        d.activite_quotidienne = f.get("activite_quotidienne") || "assis";
-        d.objectif_kcal = Number(f.get("objectif_kcal")) || null;
+      ["taille_cm", "poids_depart"].forEach((n) => $(`[name=${n}]`)?.addEventListener("input", majAide));
+      majAide();
+    }
+    if (voir("rappels") && !premiere) blocNotifications();
+
+    const form = $("#f-profil");
+    if (form) form.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const present = (n) => form.querySelector(`[name="${n}"]`) !== null;
+      const groupes = new Set(f.getAll("_groupe")), bools = new Set(f.getAll("_bool"));
+      const d = {};
+      // champs simples présents sur la page
+      for (const n of ["prenom", "sexe", "date_naissance", "date_depart", "niveau", "activite_quotidienne",
+        "rappel_sport_semaine", "rappel_sport_weekend", "rappel_pesee_heure", "rappel_pdj_heure", "rappel_dej_heure", "rappel_din_heure"]) {
+        if (present(n)) d[n] = (f.get(n) || "").trim() || null;
       }
-      if (avecRappels) {
-        d.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
-        if (!premiere) Object.assign(d, {
-          rappel_sport: !!f.get("rappel_sport"), rappel_sport_semaine: f.get("rappel_sport_semaine") || "17:15",
-          rappel_sport_weekend: f.get("rappel_sport_weekend") || "09:00",
-          rappel_pesee: !!f.get("rappel_pesee"), rappel_pesee_heure: f.get("rappel_pesee_heure") || "08:00",
-          rappel_sport_envoye: null, rappel_pesee_envoye: null,   // un changement d'heure le jour même reste pris en compte
-        });
+      for (const n of ["taille_cm", "poids_depart", "poids_objectif"]) if (present(n)) d[n] = Number(f.get(n));
+      if (present("objectif_kcal")) d.objectif_kcal = Number(f.get("objectif_kcal")) || null;
+      if (present("rappel_sport")) bools.add("rappel_sport");
+      for (const n of bools) d[n] = !!f.get(n);
+      // groupes de puces (cases et boutons radio)
+      for (const g of groupes) {
+        if (g === "jour_pesee") d.jour_pesee = Number(f.get("jour_pesee") ?? 1);
+        else if (g === "lieu") d.lieu = f.get("lieu") || "maison";
+        else if (g === "duree_seance") d.duree_seance = Number(f.get("duree_seance") || 45);
+        else if (g === "jours_sport") d.jours_sport = f.getAll("jours_sport").map(Number);
+        else d[g] = f.getAll(g);
       }
-      if (!d.jours_sport.length) return toast("Choisis au moins un jour de sport.");
-      if (d.poids_objectif >= d.poids_depart) return toast("L'objectif doit être inférieur au poids de départ.");
-      if (premiere) { d.programme_debut = aujourdhui(); d.palier = 0; }
+      if (d.jours_sport && !d.jours_sport.length) return toast("Choisis au moins un jour de sport.");
+      const dep = d.poids_depart ?? Number(p.poids_depart), obj = d.poids_objectif ?? Number(p.poids_objectif);
+      if (dep && obj && obj >= dep) return toast("L'objectif doit être inférieur au poids de départ.");
+      if (avecRappels || premiere) d.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
+      if (section === "rappels") {
+        // un changement d'heure le jour même reste pris en compte
+        Object.assign(d, { rappel_sport_envoye: null, rappel_pesee_envoye: null });
+        if (avecRappelsRepas) Object.assign(d, { rappel_pdj_envoye: null, rappel_dej_envoye: null, rappel_din_envoye: null });
+      }
+      if (premiere) { d.programme_debut = aujourdhui(); d.palier = 0; if (!avecRappels) delete d.fuseau; }
       try {
         etat.profil = await DB.enregistrerProfil(d);
         const actuel = Number(f.get("poids_actuel"));
         if (premiere && actuel && d.date_depart !== aujourdhui()) await DB.ajouterPesee({ date: aujourdhui(), poids: actuel });
         await chargerDonnees();
-        toast(premiere ? "Profil créé, c'est parti ! 🚀" : "Profil enregistré ✓");
-        location.hash = "#accueil"; router();
-      } catch (err) { toast("Erreur : " + err.message); }
+        toast(premiere ? "Profil créé, c'est parti ! 🚀" : "Enregistré ✓");
+        location.hash = premiere ? "#accueil" : "#profil"; router();
+      } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
-    $("#deco").onclick = async () => { await DB.deconnexion(); Object.assign(etat, { user: null, profil: null, pesees: [], seances: [] }); location.hash = ""; router(); };
+    $("#deco") && ($("#deco").onclick = async () => { await DB.deconnexion(); Object.assign(etat, { user: null, profil: null, pesees: [], seances: [] }); location.hash = ""; router(); });
     $("#chg-mdp") && ($("#chg-mdp").onclick = async () => {
       const v = $("#nv-mdp").value;
       if (v.length < 6) return toast("6 caractères minimum.");
@@ -628,6 +732,7 @@
       a.download = "mes-pesees.csv"; a.click();
     });
   }
+
 
 
   // ================================================================
@@ -898,7 +1003,7 @@
   });
 
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C };
+  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites };
 
   // ---------------- Démarrage ----------------
   async function demarrer() {
@@ -907,13 +1012,13 @@
     document.getElementById("badge-demo").hidden = !DB.modeDemo;
     if ("serviceWorker" in navigator && !DB.modeDemo) navigator.serviceWorker.register("sw.js").catch(() => {});
     DB.surChangementAuth((evt) => {
-      if (evt === "PASSWORD_RECOVERY") { location.hash = "#profil"; setTimeout(() => toast("Choisis ton nouveau mot de passe dans la section Compte.", 5000), 500); }
+      if (evt === "PASSWORD_RECOVERY") { location.hash = "#profil-compte"; setTimeout(() => toast("Choisis ton nouveau mot de passe ci-dessous.", 5000), 500); }
     });
     try {
       etat.user = await DB.utilisateur();
       if (etat.user) await chargerDonnees();
     } catch (err) { console.error(err); toast("Connexion impossible : " + err.message, 5000); }
-    if (/access_token|type=recovery/.test(location.hash)) history.replaceState(null, "", location.pathname + "#profil");
+    if (/access_token|type=recovery/.test(location.hash)) history.replaceState(null, "", location.pathname + "#profil-compte");
     router();
   }
   demarrer();
