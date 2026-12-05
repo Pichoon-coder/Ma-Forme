@@ -65,8 +65,19 @@ async function envoyer(userId: string, message: Record<string, string>, erreurs:
   return ok;
 }
 
+const REPAS: [string, string, { icone: string; titre: string; texte: string }][] = [
+  ["pdj", "petit_dej", { icone: "☕", titre: "Petit-déjeuner", texte: "ton petit-déjeuner" }],
+  ["dej", "dejeuner", { icone: "🍽️", titre: "Déjeuner", texte: "ton déjeuner" }],
+  ["din", "diner", { icone: "🌙", titre: "Dîner", texte: "ton dîner" }],
+];
+
 async function tournee() {
-  const { data: profils } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true");
+  let { data: profils, error } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true,rappel_pdj.eq.true,rappel_dej.eq.true,rappel_din.eq.true");
+  if (error) {
+    // colonnes des rappels de repas absentes (mise-a-jour-4.sql pas encore lancée) : on garde sport + pesée
+    ({ data: profils, error } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true"));
+    if (error) throw new Error("Lecture des profils impossible : " + error.message);
+  }
   const bilan: string[] = [];
   for (const p of profils || []) {
     const t = maintenantLocal(p.fuseau);
@@ -92,6 +103,19 @@ async function tournee() {
         bilan.push(`pesée → ${p.prenom}`);
       }
       await sb.from("profils").update({ rappel_pesee_envoye: t.date }).eq("id", p.id);
+    }
+
+    // --- Repas (seulement si le repas n'est pas encore noté)
+    for (const [cle, repas, nom] of REPAS) {
+      if (!p[`rappel_${cle}`] || p[`rappel_${cle}_envoye`] === t.date) continue;
+      const h = enMinutes(p[`rappel_${cle}_heure`]);
+      if (h == null || t.minutes < h || t.minutes >= h + 120) continue;
+      const { data: note } = await sb.from("repas_entrees").select("id").eq("user_id", p.id).eq("date", t.date).eq("repas", repas).limit(1);
+      if (!note?.length) {
+        await envoyer(p.id, { titre: `${nom.icone} ${nom.titre}`, corps: `Pense à noter ${nom.texte} dans l'appli.`, url: "./#repas", tag: "repas-" + cle });
+        bilan.push(`${repas} → ${p.prenom}`);
+      }
+      await sb.from("profils").update({ [`rappel_${cle}_envoye`]: t.date }).eq("id", p.id);
     }
   }
   return bilan;
