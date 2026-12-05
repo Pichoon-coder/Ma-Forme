@@ -117,6 +117,7 @@
             <input type="password" name="mdp2" autocomplete="new-password" minlength="6" required>
             ${!DB.modeDemo && (C.demanderCodeInvitation ?? true) ? `<label>Code d'invitation (donné par l'administrateur)</label>
             <input name="code" autocomplete="off" autocapitalize="characters" required>` : ""}` : ""}
+          <label class="voir-mdp"><input type="checkbox" class="afficher-mdp"> Afficher le mot de passe</label>
           <button class="bouton">${mode === "inscription" ? "Créer mon compte" : "Se connecter"}</button>
           <p class="rouge" id="err"></p>
         </form>
@@ -541,6 +542,7 @@
           <div class="doux">Connecté : <b>${esc(etat.user.email)}</b>${DB.modeDemo ? " (mode démo)" : ""}</div>
           <div class="doux">Niveau du programme : <b>${P.NOMS_NIVEAU[P.niveauEffectif(p)]}</b> (s'ajuste à ton ressenti)</div>
           <label>Nouveau mot de passe</label><input type="password" id="nv-mdp" minlength="6" autocomplete="new-password">
+          <label class="voir-mdp"><input type="checkbox" class="afficher-mdp"> Afficher le mot de passe</label>
           <button class="bouton secondaire" id="chg-mdp">Changer le mot de passe</button>
           <button class="bouton secondaire" id="export">Exporter mes pesées (CSV)</button>
         </div>
@@ -864,6 +866,16 @@
       catch (err) { toast("Erreur : " + err.message, 5000); }
     };
   }
+
+  // Case "Afficher le mot de passe" (fonctionne partout dans l'appli)
+  document.addEventListener("change", (e) => {
+    if (!e.target.classList?.contains("afficher-mdp")) return;
+    const bloc = e.target.closest("form, .carte");
+    bloc.querySelectorAll("input[type=password], input[data-mdp]").forEach((i) => {
+      i.dataset.mdp = "1";
+      i.type = e.target.checked ? "text" : "password";
+    });
+  });
 
   // ---------------- Démarrage ----------------
   async function demarrer() {
