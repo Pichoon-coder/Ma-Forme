@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ma Forme</title>
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="entete">
+    <h1 id="titre-appli">Ma Forme</h1>
+    <span id="badge-demo" class="badge-demo" hidden>MODE DÉMO</span>
+  </header>
+
+  <main id="ecran"></main>
+
+  <nav class="onglets" id="onglets" hidden>
+    <a href="#accueil" data-onglet="accueil"><span>🏠</span>Accueil</a>
+    <a href="#poids" data-onglet="poids"><span>⚖️</span>Poids</a>
+    <a href="#sport" data-onglet="sport"><span>💪</span>Sport</a>
+    <a href="#profil" data-onglet="profil"><span>👤</span>Profil</a>
+  </nav>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Bibliothèques externes (gratuites) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Fichiers de l'appli : modifie surtout config.js et exercices.js -->
+  <script src="js/config.js"></script>
+  <script src="js/exercices.js"></script>
+  <script src="js/programme.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
