@@ -18,11 +18,13 @@
   // ---- Paramètres de renforcement par niveau (0 = grand débutant) ----
   // Modifie ces valeurs pour rendre le programme plus doux / plus dur.
   const RENFO = [
-    { series: "1 à 2", reps: "8 à 10",  secondes: 15, repos: 90, nbExos: 4 },
-    { series: "2",     reps: "10 à 12", secondes: 20, repos: 75, nbExos: 5 },
-    { series: "2 à 3", reps: "12",      secondes: 30, repos: 60, nbExos: 6 },
-    { series: "3",     reps: "12 à 15", secondes: 40, repos: 60, nbExos: 6 },
-    { series: "3 à 4", reps: "12 à 15", secondes: 45, repos: 45, nbExos: 7 },
+  //  tours    : nombre de tours proposé par défaut dans la séance guidée
+  //  dureeReps: temps (s) laissé pour un exercice en répétitions dans le chrono
+    { series: "1 à 2", tours: 1, reps: "8 à 10",  secondes: 15, dureeReps: 40, repos: 90, nbExos: 4 },
+    { series: "2",     tours: 2, reps: "10 à 12", secondes: 20, dureeReps: 40, repos: 75, nbExos: 5 },
+    { series: "2 à 3", tours: 2, reps: "12",      secondes: 30, dureeReps: 45, repos: 60, nbExos: 6 },
+    { series: "3",     tours: 3, reps: "12 à 15", secondes: 40, dureeReps: 45, repos: 60, nbExos: 6 },
+    { series: "3 à 4", tours: 3, reps: "12 à 15", secondes: 45, dureeReps: 50, repos: 45, nbExos: 7 },
   ];
   const NIVEAU_BASE = { sedentaire: 0, debutant: 1, intermediaire: 2, confirme: 3 };
   const NOMS_NIVEAU = ["Grand débutant", "Débutant", "Intermédiaire", "Avancé", "Confirmé"];
@@ -119,12 +121,12 @@
     if (!joursSport.includes(jour)) {
       base.type = "repos";
       base.titre = "Repos actif";
-      base.blocs.push({ titre: "Au programme", items: [
+      base.blocs.push({ titre: "Au programme", type: "info", items: [
         { nom: "Marche tranquille", detail: "15 à 30 min si l'envie est là", consigne: "Aucune obligation : le repos fait partie du programme." },
         { nom: "Bouger 1 min toutes les heures", detail: "Se lever, marcher, s'étirer", consigne: "La HAS recommande de couper les longues périodes assises." },
       ]});
       const etir = parGroupe("etirement").slice(0, 3);
-      if (etir.length) base.blocs.push({ titre: "Mobilité (facultatif, 5 min)", items: etir.map((e) => item(e, "30 s")) });
+      if (etir.length) base.blocs.push({ titre: "Mobilité (facultatif, 5 min)", type: "retour", items: etir.map((e) => item(e, "30 s", null, 30)) });
       base.dureeEstimee = 20;
       return base;
     }
@@ -135,7 +137,7 @@
     base.titre = { complet: "Séance complète", renfo: "Renforcement + cardio", cardio: "Endurance + gainage" }[type];
 
     // Échauffement
-    base.blocs.push({ titre: "Échauffement (5 min)", items: parGroupe("echauffement").slice(0, 3).map((e) => item(e, "1 à 2 min")) });
+    base.blocs.push({ titre: "Échauffement (5 min)", type: "echauffement", items: parGroupe("echauffement").slice(0, 3).map((e) => item(e, "1 à 2 min", null, 100)) });
 
     // Minutes de cardio de la séance
     let cardioMin = Math.round(cardioSemaine / joursSport.length / 5) * 5;
@@ -150,29 +152,30 @@
       const choisis = choisirRenfo(parGroupe, nb);
       base.blocs.push({
         titre: `Renforcement en circuit — ${p.series} tour(s), repos ${p.repos} s`,
-        items: choisis.map((e) => item(e, e.mesure === "reps" ? `${p.reps} répétitions` : `${p.secondes} s`)),
+        type: "circuit", tours: p.tours, repos: p.repos,
+        items: choisis.map((e) => item(e, e.mesure === "reps" ? `${p.reps} répétitions` : `${p.secondes} s`, null, e.mesure === "reps" ? p.dureeReps : p.secondes)),
       });
     }
 
     // Cardio
     const cardios = parGroupe("cardio");
     const cardio = cardios[0] || window.EXERCICES.find((e) => e.id === "cardio_maison");
-    const blocCardio = { titre: `Endurance — ${cardioMin} min`, items: [] };
+    const blocCardio = { titre: `Endurance — ${cardioMin} min`, type: "cardio", minutes: cardioMin, fractionne: niveau >= 3 && type === "cardio", items: [] };
     const intensite = niveau >= 3 && type === "cardio"
       ? "Fractionné doux : 2 min à 7/10 d'essoufflement puis 2 min à 5/10"
       : "Intensité modérée : essoufflement 5-6/10 (on peut parler, pas chanter)";
-    blocCardio.items.push(item(cardio, `${cardioMin} min`, intensite));
+    blocCardio.items.push(item(cardio, `${cardioMin} min`, intensite, cardioMin * 60));
     if (cardioMin >= 30 && cardios[1]) blocCardio.note = `Tu peux couper en deux : ${Math.round(cardioMin / 2)} min de ${cardio.nom.toLowerCase()} + ${Math.round(cardioMin / 2)} min de ${cardios[1].nom.toLowerCase()}.`;
     base.blocs.push(blocCardio);
 
     // Gainage en séance endurance
     if (type === "cardio") {
       const g = parGroupe("gainage").slice(0, 2);
-      if (g.length) base.blocs.push({ titre: "Gainage — 2 tours", items: g.map((e) => item(e, e.mesure === "reps" ? `${p.reps} répétitions` : `${p.secondes} s`)) });
+      if (g.length) base.blocs.push({ titre: "Gainage — 2 tours", type: "circuit", tours: 2, repos: 45, items: g.map((e) => item(e, e.mesure === "reps" ? `${p.reps} répétitions` : `${p.secondes} s`, null, e.mesure === "reps" ? p.dureeReps : p.secondes)) });
     }
 
     // Retour au calme
-    base.blocs.push({ titre: "Retour au calme (5 min)", items: parGroupe("etirement").slice(0, 3).map((e) => item(e, "30 s")) });
+    base.blocs.push({ titre: "Retour au calme (5 min)", type: "retour", items: parGroupe("etirement").slice(0, 3).map((e) => item(e, "30 s", null, 30)) });
 
     // Conseils personnalisés
     if (imcActuel >= C.imcFaibleImpact) base.conseils.push("Programme sans sauts ni course pour protéger tes articulations (IMC ≥ " + C.imcFaibleImpact + ").");
@@ -195,8 +198,9 @@
     return res;
   }
 
-  function item(e, detail, extra) {
-    return { id: e.id, nom: e.nom, detail, consigne: extra ? extra + ". " + e.consigne : e.consigne };
+  // duree = secondes utilisées par le chrono de la séance guidée
+  function item(e, detail, extra, duree) {
+    return { id: e.id, nom: e.nom, detail, mesure: e.mesure, duree, consigne: extra ? extra + ". " + e.consigne : e.consigne };
   }
 
   // ---------------- Ajustement selon le ressenti ----------------

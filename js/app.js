@@ -78,13 +78,15 @@
   // ---------------- Navigation ----------------
   async function router() {
     detruireGraphes();
+    if (window.Chrono?.actif) { window.Chrono.actif.arreter(); window.Chrono.actif = null; }
     if (!etat.user) return ecranConnexion();
     if (!etat.profil) return ecranProfil(true);
     const page = (location.hash || "#accueil").slice(1);
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === page));
     document.getElementById("onglets").hidden = false;
     window.scrollTo(0, 0);
-    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, profil: () => ecranProfil(false) }[page] || ecranAccueil)();
+    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" ? "sport" : page)));
+    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, profil: () => ecranProfil(false) }[page] || ecranAccueil)();
   }
   window.addEventListener("hashchange", router);
 
@@ -330,6 +332,7 @@
         <h3>${esc(seance.titre)} — ${dateFr(date, { weekday: "long", day: "numeric", month: "long" })}</h3>
         <div class="doux">${seance.type === "repos" ? "Jour de récupération" : `≈ ${seance.dureeEstimee} min · niveau ${seance.nomNiveau} · semaine ${seance.semaine}`}</div>
         ${(seance.conseils || []).map((c) => `<div class="info" style="margin:10px 0 0">${esc(c)}</div>`).join("")}
+        ${seance.type !== "repos" ? `<button class="bouton" id="guidee">▶ Lancer la séance guidée (chrono)</button>` : ""}
       </div>
 
       ${seance.blocs.map((b) => `
@@ -354,7 +357,7 @@
           <div class="ressenti-legende"><span>Trop facile</span><span>Parfait</span><span>Trop dur</span></div>
           <label class="puce" style="margin-top:12px"><input type="checkbox" name="douleur"><span>⚠️ J'ai ressenti une douleur articulaire</span></label>
           <div class="ligne">
-            <div><label>Durée réelle (min)</label><input type="number" name="duree" value="${seance.dureeEstimee}" min="1" max="300" inputmode="numeric"></div>
+            <div><label>Durée réelle (min)</label><input type="number" name="duree" value="${etat.dureeChrono?.date === date ? etat.dureeChrono.min : seance.dureeEstimee}" min="1" max="300" inputmode="numeric"></div>
           </div>
           <label>Note (facultatif)</label><input name="note" placeholder="Ex : 12 kg à la presse">
           <button class="bouton">Valider la séance</button>
@@ -373,6 +376,7 @@
       localStorage.setItem(cocheKey, JSON.stringify([...coches]));
       c.closest(".exo").classList.toggle("coche", c.checked);
     }));
+    $("#guidee") && ($("#guidee").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
     $("#refaire") && ($("#refaire").onclick = async () => {
       await DB.enregistrerSeance({ ...enreg, terminee: false });
       etat.seances = await DB.listerSeances(); router();
@@ -528,6 +532,186 @@
       a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
       a.download = "mes-pesees.csv"; a.click();
     });
+  }
+
+
+  // ================================================================
+  //  CHRONO : affichage commun (séance guidée + intervalles libres)
+  // ================================================================
+  const CH = window.Chrono;
+  const PHASES = { travail: "C'EST PARTI", repos: "RÉCUPÉRATION", prepa: "PRÉPARE-TOI" };
+
+  function interrupteursSon() {
+    return `<div class="ligne ch-options">
+      <label class="puce"><input type="checkbox" id="opt-son" ${CH.Sons.actif ? "checked" : ""}><span>🔔 Bips</span></label>
+      <label class="puce"><input type="checkbox" id="opt-voix" ${CH.Sons.voix ? "checked" : ""}><span>🗣️ Voix</span></label>
+    </div>`;
+  }
+  function brancherInterrupteurs() {
+    $("#opt-son").onchange = (e) => { CH.Sons.actif = e.target.checked; localStorage.setItem("chrono_son", e.target.checked ? "1" : "0"); };
+    $("#opt-voix").onchange = (e) => { CH.Sons.voix = e.target.checked; localStorage.setItem("chrono_voix", e.target.checked ? "1" : "0"); if (!e.target.checked) speechSynthesis?.cancel(); };
+  }
+
+  function lancerChrono(etapes, titre, surFin) {
+    const R = 120, CIRC = 2 * Math.PI * R;
+    ecran.innerHTML = `
+      <div class="chrono" id="ch">
+        <div class="ch-haut"><span id="ch-bloc"></span><span id="ch-info"></span></div>
+        <div class="ch-phase" id="ch-phase"></div>
+        <div class="ch-nom" id="ch-nom"></div>
+        <div class="ch-detail" id="ch-detail"></div>
+        <div class="ch-anneau">
+          <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" class="ch-fond"/><circle cx="140" cy="140" r="${R}" class="ch-progres" id="ch-arc" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg>
+          <div class="ch-temps" id="ch-temps">0:00</div>
+        </div>
+        <button class="bouton ch-fait" id="ch-fait" hidden>✓ Fait, exercice suivant</button>
+        <div class="ch-consigne" id="ch-consigne"></div>
+        <div class="ch-suivant" id="ch-suivant"></div>
+        <div class="ch-boutons">
+          <button id="ch-prec" aria-label="Précédent">⏮</button>
+          <button id="ch-play" class="ch-play" aria-label="Lecture / pause">▶</button>
+          <button id="ch-suiv" aria-label="Suivant">⏭</button>
+        </div>
+        <div class="ch-global"><div class="ch-barre"><div id="ch-barre"></div></div>
+          <div class="ligne doux"><span id="ch-ecoule"></span><span id="ch-restant" style="text-align:right"></span></div></div>
+        ${interrupteursSon()}
+        <button class="lien" id="ch-stop">Arrêter</button>
+      </div>`;
+    brancherInterrupteurs();
+    window.scrollTo(0, 0);
+
+    const m = new CH.Minuteur(etapes, maj, () => {
+      CH.actif = null;
+      const minutes = Math.max(1, Math.round(m.tempsTotal / 60));
+      ecran.innerHTML = `<div class="carte centre" style="margin-top:30px">
+        <div style="font-size:3.5rem">🎉</div><h2>${esc(titre)} terminée !</h2>
+        <p class="doux">${minutes} min d'effort. Bravo !</p>
+        ${surFin ? `<button class="bouton" id="fin-ok">Valider et donner mon ressenti</button>` : ""}
+        <button class="bouton secondaire" id="fin-retour">Retour</button></div>`;
+      $("#fin-ok") && ($("#fin-ok").onclick = () => surFin(minutes));
+      $("#fin-retour").onclick = () => router();
+    });
+    CH.actif = m;
+    const el = (id) => document.getElementById(id);
+
+    function maj() {
+      const e = m.etape, n = m.prochaine, reste = m.restantEtape;
+      el("ch").className = "chrono phase-" + (e.actif ? "travail" : e.phase) + (m.enPause ? " en-pause" : "");
+      el("ch-bloc").textContent = e.bloc || "";
+      el("ch-info").textContent = e.info || "";
+      el("ch-phase").textContent = m.enPause ? "EN PAUSE" : PHASES[e.phase];
+      el("ch-nom").textContent = e.nom;
+      el("ch-detail").textContent = e.detail || "";
+      el("ch-temps").textContent = CH.format(reste);
+      el("ch-arc").setAttribute("stroke-dashoffset", String(CIRC * (1 - reste / e.duree)));
+      el("ch-consigne").textContent = e.consigne || "";
+      el("ch-suivant").innerHTML = n ? `Ensuite : <b>${esc(n.nom)}</b>${n.phase === "travail" && n.detail ? " · " + esc(n.detail) : ""}` : "Dernière étape 💪";
+      el("ch-play").textContent = m.enPause ? "▶" : "⏸";
+      el("ch-fait").hidden = !(e.phase === "travail" && e.reps && !m.enPause);
+      const tot = m.dureeTotale, fait = m.tempsTotal;
+      el("ch-barre").style.width = (fait / tot) * 100 + "%";
+      el("ch-ecoule").textContent = "Écoulé " + CH.format(fait);
+      el("ch-restant").textContent = "Reste " + CH.format(tot - fait);
+    }
+    el("ch-play").onclick = () => m.basculer();
+    el("ch-suiv").onclick = () => m.suivant();
+    el("ch-fait").onclick = () => m.suivant();
+    el("ch-prec").onclick = () => m.precedent();
+    el("ch-stop").onclick = () => { if (confirm("Arrêter le chrono ?")) { m.arreter(); CH.actif = null; router(); } };
+    maj();
+    return m;
+  }
+
+  // ---------------- Séance guidée (depuis l'onglet Sport) ----------------
+  function ecranGuidee() {
+    const seance = etat.seanceGuidee;
+    if (!seance) { location.hash = "#sport"; return; }
+    const blocs = seance.blocs.filter((b) => CH.typeBloc(b) !== "info");
+    const tours = {};
+    blocs.forEach((b, i) => { if (CH.typeBloc(b) === "circuit") tours[i] = b.tours ?? 2; });
+    const total = () => CH.construireEtapes(seance, { tours }).reduce((t, e) => t + e.duree, 0);
+
+    const rendre = () => {
+      ecran.innerHTML = `
+        <h2>▶ Séance guidée</h2>
+        <div class="carte">
+          <h3>${esc(seance.titre)}</h3>
+          <div class="doux">${dateFr(seance.date, { weekday: "long", day: "numeric", month: "long" })} · ${seance.lieu === "salle" ? "en salle" : "à la maison"}</div>
+          <div class="grand" style="margin-top:8px">${CH.format(total())}</div><div class="doux">durée totale estimée</div>
+        </div>
+        ${blocs.map((b, i) => `<div class="carte">
+          <h3>${esc(b.titre.split(" — ")[0])}</h3>
+          <div class="doux">${b.items.map((it) => esc(it.nom)).join(" · ")}</div>
+          ${tours[i] != null ? `<div class="ligne" style="margin-top:10px"><span>Nombre de tours</span>
+            <div class="ch-compteur"><button type="button" data-moins="${i}">−</button><b>${tours[i]}</b><button type="button" data-plus="${i}">+</button></div></div>` : ""}
+        </div>`).join("")}
+        <div class="carte">${interrupteursSon()}
+          <p class="doux" style="margin-bottom:0">Pense à monter le son. L'écran reste allumé pendant la séance. Pour les exercices en répétitions, appuie sur « Fait » dès que tu as fini.</p>
+        </div>
+        <button class="bouton" id="go">▶ Démarrer</button>
+        <button class="bouton secondaire" id="retour">Retour au programme</button>`;
+      brancherInterrupteurs();
+      $$("[data-plus]").forEach((b) => (b.onclick = () => { tours[b.dataset.plus] = Math.min(6, tours[b.dataset.plus] + 1); rendre(); }));
+      $$("[data-moins]").forEach((b) => (b.onclick = () => { tours[b.dataset.moins] = Math.max(1, tours[b.dataset.moins] - 1); rendre(); }));
+      $("#retour").onclick = () => (location.hash = "#sport");
+      $("#go").onclick = () => {
+        const m = lancerChrono(CH.construireEtapes(seance, { tours }), "Séance", (minutes) => {
+          etat.dureeChrono = { date: seance.date, min: minutes };
+          etat.dateSport = seance.date;
+          location.hash = "#sport";
+          setTimeout(() => document.getElementById("f-fin")?.scrollIntoView({ behavior: "smooth" }), 300);
+        });
+        m.demarrer();
+      };
+    };
+    rendre();
+  }
+
+  // ---------------- Onglet Chrono : intervalles libres ----------------
+  function ecranChrono() {
+    const PRESETS = [
+      { nom: "Doux 30/30", travail: 30, repos: 30, tours: 8 },
+      { nom: "40/20", travail: 40, repos: 20, tours: 8 },
+      { nom: "Gainage 20/40", travail: 20, repos: 40, tours: 6 },
+      { nom: "Marche 2/2 min", travail: 120, repos: 120, tours: 6 },
+    ];
+    const r = JSON.parse(localStorage.getItem("chrono_libre") || '{"travail":30,"repos":30,"tours":8,"nom":""}');
+    const total = () => r.travail * r.tours + r.repos * Math.max(0, r.tours - 1) + CH.R.preparation;
+    const champ = (cle, label, min, max, pas) => `<div class="ligne ch-reglage"><span>${label}</span>
+      <div class="ch-compteur"><button type="button" data-cle="${cle}" data-pas="${-pas}" data-min="${min}" data-max="${max}">−</button>
+      <b>${cle === "tours" ? r[cle] : CH.format(r[cle])}</b>
+      <button type="button" data-cle="${cle}" data-pas="${pas}" data-min="${min}" data-max="${max}">+</button></div></div>`;
+    const rendre = () => {
+      ecran.innerHTML = `
+        <h2>⏱️ Minuteur d'intervalles</h2>
+        <div class="carte">
+          <label>Modèles rapides</label>
+          <div class="puces">${PRESETS.map((p, i) => `<button type="button" class="badge" data-preset="${i}">${p.nom}</button>`).join("")}</div>
+        </div>
+        <div class="carte">
+          ${champ("travail", "💪 Effort", 5, 600, 5)}
+          ${champ("repos", "😮‍💨 Récupération", 0, 600, 5)}
+          ${champ("tours", "🔁 Nombre de tours", 1, 50, 1)}
+          <label>Nom de l'exercice (facultatif, annoncé à voix haute)</label>
+          <input id="nom-exo" value="${esc(r.nom)}" placeholder="Ex : Vélo, Gainage…">
+        </div>
+        <div class="carte centre"><div class="grand">${CH.format(total())}</div><div class="doux">durée totale</div>${interrupteursSon()}</div>
+        <button class="bouton" id="go">▶ Démarrer</button>`;
+      brancherInterrupteurs();
+      $$("[data-cle]").forEach((b) => (b.onclick = () => {
+        const k = b.dataset.cle;
+        r[k] = Math.min(Number(b.dataset.max), Math.max(Number(b.dataset.min), r[k] + Number(b.dataset.pas)));
+        sauver(); rendre();
+      }));
+      $$("[data-preset]").forEach((b) => (b.onclick = () => { Object.assign(r, PRESETS[b.dataset.preset]); r.nom = $("#nom-exo").value; sauver(); rendre(); }));
+      $("#nom-exo").oninput = (e) => { r.nom = e.target.value; sauver(); };
+      $("#go").onclick = () => {
+        const m = lancerChrono(CH.etapesIntervalles({ ...r, nom: r.nom || "Effort" }), "Session", null);
+        m.demarrer();
+      };
+    };
+    const sauver = () => localStorage.setItem("chrono_libre", JSON.stringify(r));
+    rendre();
   }
 
   // ---------------- Démarrage ----------------
