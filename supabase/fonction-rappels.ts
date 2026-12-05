@@ -1,7 +1,8 @@
 // =====================================================================
 //  FONCTION SUPABASE « rappels »  (Edge Functions > nom : rappels)
 //  - appelée toutes les 5 minutes par le planificateur (cron)
-//  - envoie les notifications "séance de sport" et "jour de pesée"
+//  - envoie les notifications (sport, pesée, repas)
+//  - reçoit les données de l'app Santé envoyées par le raccourci iPhone
 //  - génère et garde elle-même ses clés de notification (rien à copier)
 //  À copier tel quel dans l'éditeur Supabase.
 // =====================================================================
@@ -121,10 +122,40 @@ async function tournee() {
   return bilan;
 }
 
+// ---------------------------------------------------------------------
+//  IMPORT SANTÉ : le raccourci iPhone « Bascule Santé » envoie les
+//  totaux du jour (pas, minutes d'exercice, calories actives)
+// ---------------------------------------------------------------------
+const nombre = (v: unknown) => {
+  const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", "."));
+  return isFinite(n) && n >= 0 ? Math.round(n) : null;
+};
+async function importSante(c: Record<string, unknown>) {
+  const cle = String(c.cle || "").trim();
+  if (cle.length < 20) return json({ ok: false, message: "Clé Bascule manquante ou incomplète." }, 400);
+  const { data: p, error } = await sb.from("profils").select("id, prenom, fuseau").eq("cle_sante", cle).maybeSingle();
+  if (error) throw new Error("Lecture du profil impossible : " + error.message);
+  if (!p) return json({ ok: false, message: "Clé Bascule inconnue : copie-la à nouveau depuis le profil." }, 401);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(c.date || "")) ? String(c.date) : maintenantLocal(p.fuseau).date;
+  const pas = nombre(c.pas), kcal = nombre(c.kcal), minutes = nombre(c.minutes);
+  const { error: e1 } = await sb.from("sante_jour").upsert({ user_id: p.id, date, pas, kcal_actives: kcal, minutes_exercice: minutes, maj: new Date().toISOString() });
+  if (e1) throw new Error("Enregistrement impossible : " + e1.message);
+  // une seule activité "montre" par jour, remplacée à chaque envoi
+  const ext = "montre:" + date;
+  await sb.from("activites").delete().eq("user_id", p.id).eq("ext_id", ext);
+  if (minutes && minutes > 0) {
+    const { error: e2 } = await sb.from("activites").insert({ user_id: p.id, date, type: "montre", nom: "Montre (minutes d'exercice)", minutes, met: 4.0, source: "montre", ext_id: ext });
+    if (e2) throw new Error("Activité non enregistrée : " + e2.message);
+  }
+  return json({ ok: true, message: `Bascule : ${pas ?? 0} pas, ${minutes ?? 0} min d'exercice, ${kcal ?? 0} kcal actives enregistrés pour le ${date.split("-").reverse().join("/")}.` });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const url = new URL(req.url);
+    const corps = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    if (corps?.action === "sante") return await importSante(corps);
     const cle = await clesVapid();
 
     // 1) L'appli demande la clé publique pour s'abonner
