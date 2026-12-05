@@ -104,11 +104,13 @@
     const j = await A().DB.journal(date);
     const seance = etat.seances.find((x) => x.date === date && x.terminee);
     const kcalSeance = seance ? K().kcalSeance(seance, mb) : 0;
-    const acts = j.activites.map((a) => ({ ...a, kcal: K().kcalActivite(Number(a.met), Number(a.minutes), mb) }));
+    const acts = K().activitesRetenues(j.activites, seance?.duree_min).map((a) => ({ ...a, kcal: K().kcalActivite(Number(a.met), Number(a.minutes), mb) }));
+    const ignorees = j.activites.filter((a) => !acts.some((x) => x.id === a.id));
+    const sante = (etat.sante || []).find((x) => x.date === date);
     const mange = j.entrees.reduce((t, e) => t + Number(e.kcal || 0), 0);
     const brule = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
     const macros = ["proteines", "glucides", "lipides"].map((k) => j.entrees.reduce((t, e) => t + Number(e[k] || 0), 0));
-    return { ...j, activites: acts, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb };
+    return { ...j, activites: acts, ignorees, sante, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb };
   }
 
   // ================================================================
@@ -116,6 +118,7 @@
   // ================================================================
   async function afficher() {
     arreterScan();
+    window.EcranRepas.vue = "jour";
     const { ecran, esc, dateFr, aujourdhui, ajouterJours } = A();
     dateJour ||= aujourdhui();
     const date = dateJour;
@@ -166,11 +169,15 @@
       <div class="carte">
         <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.brule ? kcalFmt(d.brule) + " kcal" : ""}</span></div>
         ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
-        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${esc(a.nom)}</div><div class="doux">${a.minutes} min · ${kcalFmt(a.kcal)} kcal</div></div>
+        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" && d.seance ? " (séance déduite)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
             <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
+        ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (déjà couvert)</div></div>
+            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
+        ${d.sante ? `<p class="doux" style="margin:8px 0 0">⌚ Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
+        ${A().etat.profil.cle_sante ? `<a class="bouton petit secondaire" href="${A().LIEN_SYNCHRO}" style="margin-top:8px">⌚ Synchroniser ma montre</a>` : ""}
         <form id="f-act" style="margin-top:10px">
           <label>Ajouter une activité</label>
-          <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
+          <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
           <div class="ligne" style="margin-top:8px">
             <input name="min" type="number" min="1" max="600" value="30" inputmode="numeric" aria-label="Minutes"><span style="flex:none">min</span>
             <button class="bouton petit" style="flex:none">Ajouter</button>
@@ -202,6 +209,7 @@
   //  AJOUT D'UN ALIMENT
   // ================================================================
   async function ouvrirAjout(repas) {
+    window.EcranRepas.vue = "ajout";
     const { ecran, esc } = A();
     let onglet = "recents", favoris = [], recents = [];
     ecran.innerHTML = `

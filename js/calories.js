@@ -60,7 +60,22 @@
     { id: "bricolage", nom: "Bricolage / travaux", met: 3.5 },
     { id: "menage", nom: "Ménage", met: 3.0 },
     { id: "autre", nom: "Autre activité modérée", met: 4.0, cardio: true },
+    { id: "montre", nom: "Montre (minutes d'exercice)", met: 4.0, cardio: true, cache: true }, // envoyé par le raccourci Santé
   ];
+  const estCardio = (a) => !!ACTIVITES_LIBRES.find((x) => x.id === a.type)?.cardio;
+
+  // Activités retenues pour un jour : la montre compte déjà TOUT l'exercice de la journée,
+  // y compris la séance du programme. On retient donc soit la montre (moins la durée de la
+  // séance validée), soit les séances libres saisies à la main — la plus grande des deux.
+  function activitesRetenues(acts, dureeSeance = 0) {
+    const montre = acts.find((a) => a.type === "montre");
+    const autres = acts.filter((a) => a.type !== "montre");
+    if (!montre) return autres;
+    const minutesMontre = Math.max(0, Number(montre.minutes) - (Number(dureeSeance) || 0));
+    const minutesSaisies = autres.filter(estCardio).reduce((t, a) => t + Number(a.minutes), 0);
+    if (minutesMontre > minutesSaisies) return [...autres.filter((a) => !estCardio(a)), { ...montre, minutes: minutesMontre, retenue: true }];
+    return autres;
+  }
 
 
   // ------------------------------------------------------------------
@@ -175,5 +190,5 @@
     return kcalActivite(metSeance(seance.contenu), minutes, mb);
   }
 
-  window.Calories = { R, MET, ACTIVITES_LIBRES, portion, metabolismeBase, objectif, kcalActivite, kcalSeance };
+  window.Calories = { R, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalSeance };
 })();

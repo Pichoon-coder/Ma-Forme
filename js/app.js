@@ -94,7 +94,7 @@
 
   async function chargerDonnees() {
     etat.profil = await DB.lireProfil();
-    if (etat.profil) [etat.pesees, etat.seances, etat.activites] = await Promise.all([DB.listerPesees(), DB.listerSeances(), chargerActivites()]);
+    if (etat.profil) [etat.pesees, etat.seances, etat.activites, etat.sante] = await Promise.all([DB.listerPesees(), DB.listerSeances(), chargerActivites(), chargerSante()]);
   }
 
   // ================================================================
@@ -328,14 +328,20 @@
     try { return await DB.listerActivites(ajouterJours(aujourdhui(), -70)); }
     catch (e) { etat.activitesIndispo = true; return []; }
   }
-  async function rafraichirActivites() { etat.activites = await chargerActivites(); }
+  async function chargerSante() {
+    try { return await DB.listerSante(ajouterJours(aujourdhui(), -70)); }
+    catch (e) { return []; }
+  }
+  async function rafraichirActivites() { [etat.activites, etat.sante] = await Promise.all([chargerActivites(), chargerSante()]); }
   const activitesDu = (date) => (etat.activites || []).filter((a) => a.date === date);
+  // activités retenues du jour (la montre ou les saisies, sans double comptage)
+  const activitesRetenuesDu = (date) => window.Calories.activitesRetenues(activitesDu(date), etat.seances.find((x) => x.date === date && x.terminee)?.duree_min);
   // Minutes d'endurance "équivalent effort modéré" (OMS : 1 min soutenue = 2 min modérées)
   function cardioFait(date) {
-    const cardio = activitesDu(date).filter((a) => window.Calories.ACTIVITES_LIBRES.find((x) => x.id === a.type)?.cardio);
+    const cardio = activitesRetenuesDu(date).filter(window.Calories.estCardio);
     if (!cardio.length) return null;
     const minutes = cardio.reduce((t, a) => t + Number(a.minutes) * (Number(a.met) >= 6 ? 2 : 1), 0);
-    return { minutes, libelle: cardio.map((a) => `${a.nom.toLowerCase()} ${a.minutes} min`).join(" + ") };
+    return { minutes, libelle: cardio.map((a) => `${a.type === "montre" ? "montre" : a.nom.toLowerCase()} ${a.minutes} min`).join(" + ") };
   }
 
   // ================================================================
@@ -357,7 +363,7 @@
     const jours = [...Array(7)].map((_, i) => ajouterJours(lundi, i));
     const joursSport = p.jours_sport || [1, 3, 5];
     const faitesSemaine = etat.seances.filter((x) => x.terminee && x.date >= lundi && x.date <= jours[6]);
-    const libresSemaine = (etat.activites || []).filter((a) => a.date >= lundi && a.date <= jours[6]);
+    const libresSemaine = jours.flatMap((j) => activitesRetenuesDu(j));
     const minutesSemaine = faitesSemaine.reduce((t, x) => t + (x.duree_min || 0), 0) + libresSemaine.reduce((t, a) => t + Number(a.minutes || 0), 0);
     const cocheKey = "coches_" + date;
     const coches = new Set(JSON.parse(localStorage.getItem(cocheKey) || "[]"));
@@ -424,13 +430,13 @@
         </form>`}
 
       ${date <= auj ? `<div class="carte">
-        <h3>➕ Séance libre</h3>
+        <div class="ligne"><h3 style="margin:0">➕ Séance libre</h3>${p.cle_sante ? `<a class="bouton petit secondaire" style="flex:none" href="${LIEN_SYNCHRO}">⌚ Synchroniser</a>` : ""}</div>
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
-        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}</div></div>
+        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + (activitesRetenuesDu(date).some((x) => x.type === "montre") ? "retenue (séance du programme déduite)" : "non retenue : tes saisies sont plus complètes") : ""}</div></div>
           <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
         ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b>.</p>` : `
         <form id="f-libre" style="margin-top:8px">
-          <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
+          <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
           <div class="ligne" style="margin-top:8px">
             <input name="min" type="number" min="1" max="600" value="30" inputmode="numeric" aria-label="Durée en minutes"><span style="flex:none">min</span>
             <button class="bouton petit" style="flex:none">Ajouter</button>
@@ -517,12 +523,21 @@
   // ================================================================
   //  PROFIL (sert aussi de 1re connexion)
   // ================================================================
+  // Raccourci iPhone qui envoie les données de l'app Santé
+  const NOM_RACCOURCI = "Bascule Santé";
+  const LIEN_SYNCHRO = "shortcuts://run-shortcut?name=" + encodeURIComponent(NOM_RACCOURCI);
+
   // Menu du profil : une page par thème
   const SECTIONS_PROFIL = [
     { id: "infos", icone: "👤", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
     { id: "poids", icone: "⚖️", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
     { id: "programme", icone: "💪", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
     { id: "calories", icone: "🍽️", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : " (auto)") : "À activer (mise à jour SQL)" },
+    { id: "montre", icone: "⌚", titre: "Montre & app Santé", resume: (p) => {
+      if (!p.cle_sante) return "Non configurée";
+      const der = (etat.sante || []).slice(-1)[0];
+      return der ? `Dernière synchro : ${dateFr(der.date, { day: "numeric", month: "short" })}` : "Clé créée · en attente de la 1re synchro";
+    } },
     { id: "rappels", icone: "🔔", titre: "Rappels & notifications", resume: (p) => [p.rappel_sport && "sport", p.rappel_pesee && "pesée", (p.rappel_pdj || p.rappel_dej || p.rappel_din) && "repas"].filter(Boolean).join(", ") || "Aucun rappel actif" },
     { id: "compte", icone: "🔐", titre: "Mon compte", resume: () => etat.user.email },
   ];
@@ -639,6 +654,7 @@
       </div>
       <p class="doux" style="margin:0 4px 12px">Pas de rappel si la séance est déjà faite ou la pesée déjà notée.</p>` : `<div class="alerte">Les rappels demandent la mise à jour SQL <b>mise-a-jour-2.sql</b>.</div>`) : ""}`;
 
+    if (section === "montre") return pageMontre(p, sct);
     const aFormulaire = section !== "compte";
     ecran.innerHTML = `
       ${premiere ? `<h2>Bienvenue ! 👋</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>`
@@ -1039,8 +1055,75 @@
     });
   });
 
+
+  // ---------------- Profil › Montre & app Santé ----------------
+  function pageMontre(p, sct) {
+    const dispo = DB.modeDemo || "cle_sante" in p;
+    const url = (C.SUPABASE_URL || "https://<ton-projet>.supabase.co") + "/functions/v1/rappels";
+    const derniers = (etat.sante || []).slice(-7).reverse();
+    ecran.innerHTML = `
+      <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div>
+      <h2>${sct.icone} ${sct.titre}</h2>
+      ${!dispo ? `<div class="alerte">Demande la mise à jour SQL <b>mise-a-jour-5-sante.sql</b> dans Supabase.</div>` : `
+      <div class="carte">
+        <p style="margin-top:0">Ton Apple Watch (ou toute montre qui écrit dans l'app Santé) envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone.</p>
+        ${p.cle_sante ? `
+          <label>Ta clé personnelle (à coller dans le raccourci)</label>
+          <div class="ligne"><input id="cle" readonly value="${esc(p.cle_sante)}"><button class="bouton petit" type="button" data-copier="cle" style="flex:none">Copier</button></div>
+          <label>Adresse d'envoi</label>
+          <div class="ligne"><input id="url-sante" readonly value="${esc(url)}"><button class="bouton petit" type="button" data-copier="url-sante" style="flex:none">Copier</button></div>
+          <a class="bouton" href="${LIEN_SYNCHRO}">⌚ Lancer la synchronisation</a>
+          <button class="lien" id="nouvelle-cle" type="button">Créer une nouvelle clé (l'ancienne ne marchera plus)</button>`
+        : `<button class="bouton" id="creer-cle" type="button">🔑 Créer ma clé personnelle</button>`}
+      </div>
+      ${p.cle_sante ? `<div class="carte">
+        <h3>📥 Dernières données reçues</h3>
+        ${derniers.length ? `<div class="tableau"><table><thead><tr><th>Jour</th><th>Pas</th><th>Exercice</th><th>Actives</th></tr></thead><tbody>
+          ${derniers.map((d) => `<tr><td>${dateFr(d.date, { weekday: "short", day: "numeric", month: "short" })}</td><td>${(d.pas ?? 0).toLocaleString("fr-FR")}</td><td>${d.minutes_exercice ?? 0} min</td><td>${d.kcal_actives ?? 0} kcal</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="doux">Rien reçu pour l'instant. Crée le raccourci (guide ci-dessous) puis lance-le une fois.</p>`}
+      </div>
+      <div class="carte">
+        <h3>🛠️ Créer le raccourci « ${NOM_RACCOURCI} »</h3>
+        <ol class="guide">
+          <li>App <b>Raccourcis</b> › <b>+</b> › renomme-le exactement <b>${NOM_RACCOURCI}</b>.</li>
+          <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtre <b>Date de début</b> › <b>est aujourd'hui</b>. Puis <b>Calculer des statistiques</b> › <b>Somme</b>.</li>
+          <li>Refais la même chose (2 actions) pour <b>Minutes d'exercice</b>, puis pour <b>Énergie active</b>.</li>
+          <li>Ajoute <b>Date actuelle</b>, puis <b>Formater la date</b> › format <b>Personnalisé</b> : <code>yyyy-MM-dd</code>.</li>
+          <li>Ajoute <b>Obtenir le contenu de l'URL</b> : colle l'adresse d'envoi, méthode <b>POST</b>, corps <b>JSON</b> avec les champs :
+            <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas</code>, <code>minutes</code>, <code>kcal</code> = les 3 sommes (dans cet ordre : pas, minutes d'exercice, énergie active).</li>
+          <li>Optionnel : <b>Afficher la notification</b> avec le <b>Contenu de l'URL</b> pour voir la confirmation.</li>
+          <li>Lance-le une fois et autorise l'accès à Santé.</li>
+        </ol>
+        <h3>⏰ Le rendre automatique</h3>
+        <p class="doux" style="margin-top:0">Raccourcis › <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> (par exemple 13 h, 19 h et 22 h) › <b>Exécuter immédiatement</b> › choisis ${NOM_RACCOURCI}. Chaque envoi remplace celui du même jour. L'iPhone doit être déverrouillé pour lire Santé : si un envoi échoue, le suivant rattrapera.</p>
+      </div>` : ""}
+      <div class="info">Pour éviter de compter deux fois : on retient soit les minutes de la montre (moins la durée de la séance validée), soit tes séances libres saisies, la plus grande des deux.</div>`}`;
+    window.scrollTo(0, 0);
+    const cle = () => { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_"); };
+    const creer = async () => {
+      try { etat.profil = await DB.enregistrerProfil({ cle_sante: cle() }); toast("Clé créée ✓"); pageMontre(etat.profil, sct); }
+      catch (err) { toast("Erreur : " + err.message, 5000); }
+    };
+    $("#creer-cle") && ($("#creer-cle").onclick = creer);
+    $("#nouvelle-cle") && ($("#nouvelle-cle").onclick = () => { if (confirm("Créer une nouvelle clé ? Il faudra la recoller dans le raccourci.")) creer(); });
+    $$("[data-copier]").forEach((b) => (b.onclick = async () => {
+      const champ = document.getElementById(b.dataset.copier);
+      try { await navigator.clipboard.writeText(champ.value); } catch (e) { champ.select(); document.execCommand("copy"); }
+      toast("Copié ✓");
+    }));
+  }
+
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites };
+  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
+  // Retour dans l'appli (par ex. après la synchro de la montre) : on recharge les activités
+  let dernierRetour = 0;
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || !etat.user || !etat.profil || Date.now() - dernierRetour < 15000) return;
+    dernierRetour = Date.now();
+    await rafraichirActivites().catch(() => {});
+    const page = (location.hash || "#accueil").slice(1);
+    if (page === "accueil" || page === "sport" || (page === "repas" && window.EcranRepas?.vue === "jour")) router();
+  });
 
   // ---------------- Démarrage ----------------
   async function demarrer() {
