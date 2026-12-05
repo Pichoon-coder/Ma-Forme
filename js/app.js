@@ -86,8 +86,8 @@
     document.getElementById("onglets").hidden = false;
     document.body.classList.remove("sans-entete");
     window.scrollTo(0, 0);
-    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" ? "sport" : page)));
-    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, profil: () => ecranProfil(false) }[page] || ecranAccueil)();
+    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page)));
+    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), profil: () => ecranProfil(false) }[page] || ecranAccueil)();
     CH.majBarre(CH.actif);
   }
   window.addEventListener("hashchange", router);
@@ -199,6 +199,8 @@
         ${faite ? `<p class="vert"><b>✓ Séance terminée, bravo !</b></p>` : `<a class="bouton" href="#sport">Voir la séance</a>`}
       </div>
 
+      <a class="carte carte-lien" href="#repas" id="carte-kcal"><h3>🍽️ Calories du jour</h3><div class="doux">Chargement…</div></a>
+
       <div class="carte"><h3>📈 Évolution</h3><div class="graphe mini"><canvas id="g-mini"></canvas></div></div>
 
       <div class="carte">
@@ -207,6 +209,7 @@
         ${prochain ? `<p class="doux" style="margin-bottom:0">Prochaine étape : <b>${prochain.nom}</b></p>` : ""}
       </div>`;
     dessinerGraphe("g-mini", s, true);
+    window.EcranRepas?.carteAccueil(document.getElementById("carte-kcal"));
   }
 
   // ================================================================
@@ -344,7 +347,8 @@
     let n = 0;
 
     ecran.innerHTML = `
-      <div class="segment" style="margin-top:6px">
+      <a class="bouton petit secondaire lien-chrono" href="#chrono">⏱️ Minuteur d'intervalles libre</a>
+      <div class="segment" style="margin-top:10px">
         <button data-lieu="maison" class="${etat.lieuSport === "maison" ? "actif" : ""}">🏠 Maison</button>
         <button data-lieu="salle" class="${etat.lieuSport === "salle" ? "actif" : ""}">🏋️ Salle</button>
       </div>
@@ -469,6 +473,7 @@
   function ecranProfil(premiere) {
     const p = etat.profil || { jour_pesee: 1, niveau: "sedentaire", lieu: "maison", jours_sport: [1, 3, 5], duree_seance: 45, limitations: [], materiel_maison: ["chaise", "exterieur"], materiel_salle: ["velo", "tapis_course", "elliptique", "presse", "chest_press", "tirage_vertical", "rowing_machine", "halteres", "exterieur"] };
     document.getElementById("onglets").hidden = premiere;
+    const avecCalories = DB.modeDemo || (etat.profil && "objectif_kcal" in etat.profil);
     const avecRappels = DB.modeDemo || (etat.profil && "rappel_sport" in etat.profil) || (premiere && etat.colonnesRappel);
     const coche = (liste, v) => ((liste || []).includes(v) ? "checked" : "");
     const puces = (nom, options, valeurs, type = "checkbox") => `<div class="puces">${options.map(([v, l]) =>
@@ -523,6 +528,15 @@
         <div class="carte"><h3>🏠 Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
         <div class="carte"><h3>🏋️ Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>
 
+        ${!premiere && avecCalories ? `<div class="carte">
+          <h3>🍽️ Calories</h3>
+          <label>Ta journée, hors sport</label>
+          <select name="activite_quotidienne">${Object.entries(window.Calories.R.activites).map(([v, o]) => `<option value="${v}" ${(p.activite_quotidienne || "assis") === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
+          <label>Objectif par jour (kcal) — laisse vide pour le calcul automatique</label>
+          <input type="number" name="objectif_kcal" min="1000" max="5000" step="10" inputmode="numeric" value="${p.objectif_kcal || ""}" placeholder="${window.Calories.objectif(p, stats().actuel).objectif} (calcul auto)">
+          <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.R.deficit} kcal, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
+        </div>` : ""}
+
         ${!premiere && avecRappels ? `<div class="carte">
           <h3>🔔 Rappels</h3>
           <label class="puce"><input type="checkbox" name="rappel_sport" ${p.rappel_sport ? "checked" : ""}><span>💪 Me rappeler ma séance (jours de sport)</span></label>
@@ -576,6 +590,10 @@
         jours_sport: liste("jours_sport").map(Number), duree_seance: Number(f.get("duree_seance") || 45),
         materiel_maison: liste("materiel_maison"), materiel_salle: liste("materiel_salle"),
       };
+      if (avecCalories && !premiere) {
+        d.activite_quotidienne = f.get("activite_quotidienne") || "assis";
+        d.objectif_kcal = Number(f.get("objectif_kcal")) || null;
+      }
       if (avecRappels) {
         d.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
         if (!premiere) Object.assign(d, {
@@ -878,6 +896,9 @@
       i.type = e.target.checked ? "text" : "password";
     });
   });
+
+  // Outils partagés avec l'écran Repas (js/repas.js)
+  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C };
 
   // ---------------- Démarrage ----------------
   async function demarrer() {

@@ -58,6 +58,24 @@
       async listerSeances() {
         return ok(await sb.from("seances").select("*").eq("user_id", user.id).order("date"));
       },
+      // --- Repas, favoris, activités libres
+      async journal(date) {
+        const [e, a] = await Promise.all([
+          sb.from("repas_entrees").select("*").eq("user_id", user.id).eq("date", date).order("created_at"),
+          sb.from("activites").select("*").eq("user_id", user.id).eq("date", date).order("created_at"),
+        ]);
+        return { entrees: ok(e), activites: ok(a) };
+      },
+      async ajouterEntree(x) { return ok(await sb.from("repas_entrees").insert({ ...x, user_id: user.id }).select().single()); },
+      async supprimerEntree(id) { ok(await sb.from("repas_entrees").delete().eq("id", id)); },
+      async entreesRecentes() {
+        return ok(await sb.from("repas_entrees").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(150));
+      },
+      async listerFavoris() { return ok(await sb.from("aliments_favoris").select("*").eq("user_id", user.id).order("nom")); },
+      async ajouterFavori(f) { return ok(await sb.from("aliments_favoris").upsert({ ...f, user_id: user.id }, { onConflict: "user_id,cle" }).select().single()); },
+      async supprimerFavori(cle) { ok(await sb.from("aliments_favoris").delete().eq("user_id", user.id).eq("cle", cle)); },
+      async ajouterActivite(x) { return ok(await sb.from("activites").insert({ ...x, user_id: user.id }).select().single()); },
+      async supprimerActivite(id) { ok(await sb.from("activites").delete().eq("id", id)); },
       // --- Notifications
       async clePush() {
         const r = await fetch(`${C.SUPABASE_URL}/functions/v1/rappels?action=cle`, { headers: { apikey: C.SUPABASE_ANON_KEY } });
@@ -145,6 +163,18 @@
       },
       async supprimerPesee(id) { const db = donnees(); db.donnees[user.id].pesees = db.donnees[user.id].pesees.filter((x) => x.id !== id); ecrire(db); },
       async listerSeances() { return donnees().donnees[user.id].seances.slice().sort((a, b) => a.date.localeCompare(b.date)); },
+      async journal(date) {
+        const d = donnees().donnees[user.id];
+        return { entrees: (d.repas || []).filter((x) => x.date === date), activites: (d.activites || []).filter((x) => x.date === date) };
+      },
+      async ajouterEntree(x) { const db = donnees(); const d = db.donnees[user.id]; d.repas ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.repas.push(e); ecrire(db); return e; },
+      async supprimerEntree(id) { const db = donnees(); const d = db.donnees[user.id]; d.repas = (d.repas || []).filter((x) => x.id !== id); ecrire(db); },
+      async entreesRecentes() { return (donnees().donnees[user.id].repas || []).slice().reverse().slice(0, 150); },
+      async listerFavoris() { return (donnees().donnees[user.id].favoris || []).slice().sort((a, b) => a.nom.localeCompare(b.nom)); },
+      async ajouterFavori(f) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== f.cle); d.favoris.push({ ...f, id: uid() }); ecrire(db); return f; },
+      async supprimerFavori(cle) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== cle); ecrire(db); },
+      async ajouterActivite(x) { const db = donnees(); const d = db.donnees[user.id]; d.activites ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.activites.push(e); ecrire(db); return e; },
+      async supprimerActivite(id) { const db = donnees(); const d = db.donnees[user.id]; d.activites = (d.activites || []).filter((x) => x.id !== id); ecrire(db); },
       async clePush() { throw new Error("Notifications indisponibles en mode démo."); },
       async enregistrerAbonnement() {},
       async compterAbonnements() { return 0; },

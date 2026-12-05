@@ -1,0 +1,425 @@
+// =====================================================================
+//  ONGLET REPAS : journal alimentaire, calories mangées / brûlées
+//  Sources : table Ciqual 2025 de l'Anses (data/ciqual.json, hors ligne)
+//            + Open Food Facts (produits du commerce, code-barres)
+// =====================================================================
+
+(function () {
+  const A = () => window.AppAPI;
+  const K = () => window.Calories;
+  const REPAS = [
+    { id: "petit_dej", nom: "Petit-déjeuner", icone: "☕" },
+    { id: "dejeuner", nom: "Déjeuner", icone: "🍽️" },
+    { id: "diner", nom: "Dîner", icone: "🌙" },
+    { id: "collation", nom: "Collations", icone: "🍎" },
+  ];
+  const OFF = "https://world.openfoodfacts.org";
+  const CHAMPS_OFF = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size";
+  let dateJour = null, ciq = null, scan = null;
+
+  // ---------------- Outils ----------------
+  const normaliser = (t) => String(t || "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const arrondi = (v) => (v == null || isNaN(v) ? null : Math.round(v * 10) / 10);
+  const kcalFmt = (v) => Math.round(v || 0).toLocaleString("fr-FR");
+  const dec = (v) => (v == null ? "?" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 }));
+  function repasParDefaut() {
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    return h < 10.5 ? "petit_dej" : h < 15 ? "dejeuner" : h < 18 ? "collation" : "diner";
+  }
+  function calcul(al, g) {
+    const f = g / 100;
+    return { kcal: (al.kcal100 || 0) * f, proteines: arrondi((al.prot100 || 0) * f), glucides: arrondi((al.gluc100 || 0) * f), lipides: arrondi((al.lip100 || 0) * f) };
+  }
+
+  // ---------------- Table Ciqual (chargée une fois) ----------------
+  async function ciqual() {
+    if (ciq) return ciq;
+    const r = await fetch("data/ciqual.json?v=10");
+    const d = await r.json();
+    d.liste = d.aliments.map(([code, nom, groupe, kcal, p, g, l]) => ({
+      source: "ciqual", code: String(code), cle: "ciqual:" + code, nom, groupe,
+      kcal100: kcal, prot100: p, gluc100: g, lip100: l, norm: " " + normaliser(nom).replace(/[^a-z0-9]+/g, " "),
+    }));
+    d.liste.forEach((a) => { const p = K().portion(a, d.groupes); a.portion_g = p.g; a.portion_label = p.label; });
+    ciq = d;
+    return d;
+  }
+  function chercherCiqual(q) {
+    const mots = normaliser(q).split(/[^a-z0-9]+/).filter((m) => m.length > 1);
+    if (!mots.length) return [];
+    const res = [];
+    for (const a of ciq.liste) {
+      let score = 0, ok = true;
+      for (const m of mots) {
+        const i = a.norm.indexOf(" " + m);
+        if (i < 0) { if (a.norm.includes(m)) { score += 50; continue; } ok = false; break; }
+        score += i;
+      }
+      if (!ok) continue;
+      if (a.norm.startsWith(" " + mots[0])) score -= 30;
+      score += a.nom.length / 4;
+      if (/cru|nature|cuit|entier/.test(a.norm)) score -= 3;
+      res.push([score, a]);
+    }
+    return res.sort((x, y) => x[0] - y[0]).slice(0, 40).map((x) => x[1]);
+  }
+
+  // ---------------- Open Food Facts ----------------
+  function depuisOFF(p) {
+    const n = p.nutriments || {};
+    let kcal = n["energy-kcal_100g"];
+    if (kcal == null && n.energy_100g != null) kcal = n.energy_100g / 4.184;
+    if (kcal == null) return null;
+    const marque = (p.brands || "").split(",")[0].trim();
+    const nom = (p.product_name_fr || p.product_name || "Produit sans nom").trim() + (marque ? " — " + marque : "");
+    const sq = Number(p.serving_quantity);
+    return {
+      source: "off", code: String(p.code), cle: "off:" + p.code, nom,
+      kcal100: Math.round(kcal), prot100: arrondi(n.proteins_100g), gluc100: arrondi(n.carbohydrates_100g), lip100: arrondi(n.fat_100g),
+      portion_g: sq > 0 && sq < 2000 ? sq : 100, portion_label: sq > 0 ? (p.serving_size ? "1 portion (" + p.serving_size + ")" : "1 portion") : "100 g",
+    };
+  }
+  async function produitParCode(code) {
+    const r = await fetch(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${CHAMPS_OFF}`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("Open Food Facts ne répond pas (" + r.status + ")");
+    const d = await r.json();
+    return d.status === 1 && d.product ? depuisOFF(d.product) : null;
+  }
+  async function chercherOFF(q) {
+    const url = `${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&lc=fr&cc=fr&fields=${CHAMPS_OFF}`;
+    const r = await fetch(url);
+    if (r.status === 429) throw new Error("Trop de recherches : attends une minute (limite d'Open Food Facts).");
+    if (!r.ok) throw new Error("Open Food Facts ne répond pas (" + r.status + ")");
+    const d = await r.json();
+    return (d.products || []).map(depuisOFF).filter(Boolean);
+  }
+
+  // ---------------- Données du jour ----------------
+  async function donneesJour(date) {
+    const { etat } = A();
+    const s = A().stats();
+    const mb = K().metabolismeBase(etat.profil, s.actuel);
+    const obj = K().objectif(etat.profil, s.actuel);
+    const j = await A().DB.journal(date);
+    const seance = etat.seances.find((x) => x.date === date && x.terminee);
+    const kcalSeance = seance ? K().kcalSeance(seance, mb) : 0;
+    const acts = j.activites.map((a) => ({ ...a, kcal: K().kcalActivite(Number(a.met), Number(a.minutes), mb) }));
+    const mange = j.entrees.reduce((t, e) => t + Number(e.kcal || 0), 0);
+    const brule = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
+    const macros = ["proteines", "glucides", "lipides"].map((k) => j.entrees.reduce((t, e) => t + Number(e[k] || 0), 0));
+    return { ...j, activites: acts, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb };
+  }
+
+  // ================================================================
+  //  VUE DU JOUR
+  // ================================================================
+  async function afficher() {
+    arreterScan();
+    const { ecran, esc, dateFr, aujourdhui, ajouterJours } = A();
+    dateJour ||= aujourdhui();
+    const date = dateJour;
+    ecran.innerHTML = `<p class="doux centre" style="margin-top:30px">Chargement…</p>`;
+    let d;
+    try { d = await donneesJour(date); }
+    catch (e) {
+      ecran.innerHTML = `<div class="alerte" style="margin-top:20px"><b>Le suivi des repas n'est pas encore activé.</b><br>Lance la mise à jour SQL <code>mise-a-jour-3-repas.sql</code> dans Supabase (voir les instructions).<br><span class="doux">${esc(e.message)}</span></div>`;
+      return;
+    }
+    if (dateJour !== date || location.hash.slice(1) !== "repas") return;
+    const pct = Math.min(100, (d.mange / Math.max(1, d.budget)) * 100);
+    const depasse = d.restant < 0;
+    const titreJour = date === aujourdhui() ? "Aujourd'hui" : dateFr(date, { weekday: "long", day: "numeric", month: "long" });
+
+    ecran.innerHTML = `
+      <div class="ligne" style="margin:6px 0 10px">
+        <button class="bouton petit secondaire" data-jour="-1" style="flex:none" aria-label="Jour précédent">‹</button>
+        <div class="centre"><b>${esc(titreJour)}</b></div>
+        <button class="bouton petit secondaire" data-jour="1" style="flex:none" aria-label="Jour suivant" ${date >= aujourdhui() ? "disabled" : ""}>›</button>
+      </div>
+
+      <div class="carte mise-en-avant">
+        <div class="doux">${depasse ? "Dépassement" : "Il te reste"}</div>
+        <div class="grand">${kcalFmt(Math.abs(d.restant))} kcal</div>
+        <div class="barre"><div style="width:${pct}%;${depasse ? "background:#fdba74" : ""}"></div></div>
+        <div class="kcal-ligne">
+          <span><b>${kcalFmt(d.objectif.valeur)}</b><br>objectif</span>
+          <span>+ <b>${kcalFmt(d.brule)}</b><br>sport</span>
+          <span>− <b>${kcalFmt(d.mange)}</b><br>mangé</span>
+        </div>
+      </div>
+      <div class="macros doux">Protéines <b>${kcalFmt(d.macros[0])} g</b> · Glucides <b>${kcalFmt(d.macros[1])} g</b> · Lipides <b>${kcalFmt(d.macros[2])} g</b></div>
+
+      ${REPAS.map((r) => {
+        const liste = d.entrees.filter((e) => e.repas === r.id);
+        const tot = liste.reduce((t, e) => t + Number(e.kcal || 0), 0);
+        return `<div class="carte">
+          <div class="ligne"><h3 style="margin:0">${r.icone} ${r.nom}</h3><span class="doux" style="text-align:right">${tot ? kcalFmt(tot) + " kcal" : ""}</span></div>
+          ${liste.map((e) => `<div class="entree">
+              <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? kcalFmt(e.quantite_g) + " g · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
+              <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">✕</button>
+            </div>`).join("")}
+          <button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>
+        </div>`;
+      }).join("")}
+
+      <div class="carte">
+        <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.brule ? kcalFmt(d.brule) + " kcal" : ""}</span></div>
+        ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
+        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${esc(a.nom)}</div><div class="doux">${a.minutes} min · ${kcalFmt(a.kcal)} kcal</div></div>
+            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
+        <form id="f-act" style="margin-top:10px">
+          <label>Ajouter une activité</label>
+          <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
+          <div class="ligne" style="margin-top:8px">
+            <input name="min" type="number" min="1" max="600" value="30" inputmode="numeric" aria-label="Minutes"><span style="flex:none">min</span>
+            <button class="bouton petit" style="flex:none">Ajouter</button>
+          </div>
+        </form>
+        <p class="doux" style="margin-bottom:0">Calories nettes (au-delà du repos), estimées avec le Compendium des activités physiques et ton métabolisme (${kcalFmt(d.mb)} kcal/j).</p>
+      </div>
+      ${d.objectif.auPlancher && !d.objectif.perso ? `<div class="info">Ton objectif est au plancher de sécurité (${d.objectif.plancher} kcal). Il est ajustable dans Profil.</div>` : ""}
+      <p class="doux centre" style="font-size:.75rem">Sources : Anses, table Ciqual 2025 · Open Food Facts (ODbL).<br>Estimations indicatives, à valider avec ton médecin ou un diététicien.</p>`;
+
+    const $$ = A().$$;
+    $$("[data-jour]").forEach((b) => (b.onclick = () => { dateJour = ajouterJours(date, Number(b.dataset.jour)); afficher(); }));
+    $$("[data-ajout]").forEach((b) => (b.onclick = () => ouvrirAjout(b.dataset.ajout)));
+    $$("[data-suppr-entree]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Retirer cet aliment ?")) return;
+      await A().DB.supprimerEntree(b.dataset.supprEntree); afficher();
+    }));
+    $$("[data-suppr-act]").forEach((b) => (b.onclick = async () => { await A().DB.supprimerActivite(b.dataset.supprAct); afficher(); }));
+    A().$("#f-act").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target), act = K().ACTIVITES_LIBRES.find((a) => a.id === f.get("act"));
+      await A().DB.ajouterActivite({ date, type: act.id, nom: act.nom, minutes: Number(f.get("min")) || 30, met: act.met });
+      A().toast("Activité ajoutée 🔥"); afficher();
+    };
+  }
+
+  // ================================================================
+  //  AJOUT D'UN ALIMENT
+  // ================================================================
+  async function ouvrirAjout(repas) {
+    const { ecran, esc } = A();
+    let onglet = "recents", favoris = [], recents = [];
+    ecran.innerHTML = `
+      <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button>
+        <select id="repas-choix" aria-label="Repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select></div>
+      <input id="q" type="search" placeholder="Rechercher un aliment (ex : pomme, riz cuit…)" autocomplete="off" enterkeyhint="search">
+      <div class="ligne" style="margin:10px 0">
+        <button class="bouton petit" id="btn-scan" style="flex:1">📷 Scanner un code-barres</button>
+        <button class="bouton petit secondaire" id="btn-rapide" style="flex:1">⚡ Calories rapides</button>
+      </div>
+      <div id="zone-scan"></div>
+      <div id="resultats"><p class="doux centre">Chargement de la table des aliments…</p></div>`;
+    const $ = A().$, zone = () => $("#resultats");
+    const repasChoisi = () => $("#repas-choix").value;
+    $("#retour").onclick = () => afficher();
+
+    try {
+      await ciqual();
+      [favoris, recents] = await Promise.all([A().DB.listerFavoris().catch(() => []), A().DB.entreesRecentes().catch(() => [])]);
+    } catch (e) { zone().innerHTML = `<div class="alerte">${esc(e.message)}</div>`; return; }
+    // récents : un exemplaire par aliment, du plus récent au plus ancien
+    const vus = new Set();
+    recents = recents.filter((e) => { const k = e.source === "rapide" ? "rapide:" + e.nom : e.source + ":" + e.code; if (vus.has(k)) return false; vus.add(k); return true; })
+      .slice(0, 30).map((e) => ({ ...e, cle: e.source + ":" + e.code, rapideKcal: e.source === "rapide" ? Number(e.kcal) : null }));
+    const estFavori = (cle) => favoris.some((f) => f.cle === cle);
+
+    const ligne = (a, i) => `<button class="resultat" data-i="${i}">
+        <span style="flex:1;text-align:left">${esc(a.nom)}${estFavori(a.cle) ? " ⭐" : ""}<br><span class="doux">${a.rapideKcal != null ? kcalFmt(a.rapideKcal) + " kcal" : kcalFmt(a.kcal100) + " kcal / 100 g"}${a.source === "off" ? " · produit du commerce" : ""}</span></span>
+        <span aria-hidden="true">›</span></button>`;
+    let liste = [];
+    const montrer = (items, vide, extra = "") => {
+      liste = items;
+      zone().innerHTML = (items.length ? items.map(ligne).join("") : `<p class="doux centre">${vide}</p>`) + extra;
+      A().$$("[data-i]").forEach((b) => (b.onclick = () => choisir(liste[Number(b.dataset.i)])));
+      const off = $("#btn-off");
+      if (off) off.onclick = async () => {
+        off.disabled = true; off.textContent = "Recherche dans Open Food Facts…";
+        try {
+          const r = await chercherOFF($("#q").value.trim());
+          montrer(r, "Aucun produit trouvé dans Open Food Facts.", `<p class="doux centre" style="font-size:.75rem">Produits du commerce : Open Food Facts (ODbL)</p>`);
+        } catch (e) { off.disabled = false; off.textContent = "🔎 Réessayer dans les produits du commerce"; A().toast(e.message, 5000); }
+      };
+    };
+    const vueOnglets = () => {
+      const onglets = `<div class="segment" style="margin-bottom:10px">
+        <button data-onglet-l="recents" class="${onglet === "recents" ? "actif" : ""}">🕘 Récents</button>
+        <button data-onglet-l="favoris" class="${onglet === "favoris" ? "actif" : ""}">⭐ Favoris</button></div>`;
+      const items = onglet === "recents" ? recents : favoris.map((f) => ({ ...f }));
+      montrer(items, onglet === "recents" ? "Les aliments que tu ajoutes apparaîtront ici." : "Touche ⭐ sur un aliment pour l'ajouter à tes favoris.");
+      zone().insertAdjacentHTML("afterbegin", onglets);
+      A().$$("[data-onglet-l]").forEach((b) => (b.onclick = () => { onglet = b.dataset.ongletL; vueOnglets(); }));
+    };
+    let minuteur;
+    $("#q").oninput = () => {
+      clearTimeout(minuteur);
+      minuteur = setTimeout(() => {
+        const q = $("#q").value.trim();
+        if (q.length < 2) return vueOnglets();
+        const res = chercherCiqual(q);
+        montrer(res, `Aucun aliment « ${esc(q)} » dans la table Ciqual.`,
+          `<button class="bouton secondaire" id="btn-off">🔎 Chercher « ${esc(q)} » dans les produits du commerce</button>
+           <p class="doux centre" style="font-size:.75rem">Aliments : Anses, table Ciqual 2025</p>`);
+      }, 150);
+    };
+    $("#btn-scan").onclick = () => lancerScan(async (code) => {
+      zone().innerHTML = `<p class="doux centre">Recherche du produit ${esc(code)}…</p>`;
+      try {
+        const p = await produitParCode(code);
+        if (p) choisir(p);
+        else zone().innerHTML = `<div class="alerte">Produit ${esc(code)} inconnu d'Open Food Facts. Cherche-le par son nom, ou utilise « Calories rapides » avec les valeurs de l'étiquette.</div>`;
+      } catch (e) { zone().innerHTML = `<div class="alerte">${esc(e.message)}</div>`; }
+    });
+    $("#btn-rapide").onclick = () => saisieRapide(repasChoisi());
+    vueOnglets();
+
+    // ---- Fiche de l'aliment choisi ----
+    function choisir(al) {
+      arreterScan();
+      if (al.rapideKcal != null) return saisieRapide(repasChoisi(), al.nom, al.rapideKcal);
+      const rep = repasChoisi();
+      let g = Number(al.portion_g) || 100;
+      const choix = [[al.portion_label || "1 portion", al.portion_g], ["½ " + (al.portion_label || "portion").replace(/^1 /, ""), al.portion_g / 2], ["2 × " + (al.portion_label || "portion").replace(/^1 /, ""), al.portion_g * 2], ["100 g", 100]]
+        .filter(([, v], i, t) => v > 0 && t.findIndex((x) => x[1] === v) === i);
+      ecran.innerHTML = `
+        <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button><span></span></div>
+        <div class="carte">
+          <h3>${esc(al.nom)}</h3>
+          <div class="doux">Pour 100 g : <b>${kcalFmt(al.kcal100)} kcal</b> · Protéines ${dec(al.prot100)} g · Glucides ${dec(al.gluc100)} g · Lipides ${dec(al.lip100)} g</div>
+          <div class="doux" style="font-size:.75rem;margin-top:4px">${al.source === "off" ? "Open Food Facts (ODbL)" : "Anses, table Ciqual 2025"}</div>
+        </div>
+        <div class="carte">
+          <label>Quantité</label>
+          <div class="puces">${choix.map(([l, v]) => `<button type="button" class="badge" data-g="${v}">${esc(l)} · ${Math.round(v)} g</button>`).join("")}</div>
+          <div class="ligne" style="margin-top:10px"><input id="grammes" type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(g)}" aria-label="Grammes"><span style="flex:none">g</span></div>
+          <div class="grand centre" id="kcal-calc" style="margin-top:12px"></div>
+          <div class="doux centre" id="macros-calc"></div>
+          <label>Repas</label>
+          <select id="repas-fiche">${REPAS.map((r) => `<option value="${r.id}" ${r.id === rep ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select>
+          <button class="bouton" id="ajouter">Ajouter</button>
+          <button class="bouton secondaire" id="fav">${estFavori(al.cle) ? "★ Retirer des favoris" : "☆ Ajouter aux favoris"}</button>
+        </div>`;
+      const maj = () => {
+        g = Number($("#grammes").value) || 0;
+        const c = calcul(al, g);
+        $("#kcal-calc").textContent = kcalFmt(c.kcal) + " kcal";
+        $("#macros-calc").textContent = `Protéines ${dec(c.proteines)} g · Glucides ${dec(c.glucides)} g · Lipides ${dec(c.lipides)} g`;
+      };
+      $("#grammes").oninput = maj;
+      A().$$("[data-g]").forEach((b) => (b.onclick = () => { $("#grammes").value = Math.round(Number(b.dataset.g)); maj(); }));
+      maj();
+      $("#retour").onclick = () => ouvrirAjout(rep);
+      $("#fav").onclick = async () => {
+        const f = { cle: al.cle, source: al.source, code: al.code, nom: al.nom, kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label };
+        try {
+          if (estFavori(al.cle)) { await A().DB.supprimerFavori(al.cle); favoris = favoris.filter((x) => x.cle !== al.cle); $("#fav").textContent = "☆ Ajouter aux favoris"; }
+          else { await A().DB.ajouterFavori(f); favoris.push(f); $("#fav").textContent = "★ Retirer des favoris"; }
+        } catch (e) { A().toast("Erreur : " + e.message, 5000); }
+      };
+      $("#ajouter").onclick = async () => {
+        if (!(g > 0)) return A().toast("Indique une quantité.");
+        const c = calcul(al, g);
+        try {
+          await A().DB.ajouterEntree({
+            date: dateJour, repas: $("#repas-fiche").value, source: al.source, code: al.code, nom: al.nom, quantite_g: g,
+            kcal: Math.round(c.kcal), proteines: c.proteines, glucides: c.glucides, lipides: c.lipides,
+            kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label,
+          });
+          A().toast(`Ajouté : ${kcalFmt(c.kcal)} kcal ✓`);
+          afficher();
+        } catch (e) { A().toast("Erreur : " + e.message, 5000); }
+      };
+      window.scrollTo(0, 0);
+    }
+  }
+
+  // ---- Calories rapides (sans rechercher l'aliment) ----
+  function saisieRapide(repas, nom = "", kcal = "") {
+    const { ecran, esc } = A();
+    ecran.innerHTML = `
+      <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button><span></span></div>
+      <form class="carte" id="f-rapide">
+        <h3>⚡ Calories rapides</h3>
+        <p class="doux" style="margin-top:0">Pour un plat dont tu connais les calories (étiquette, restaurant…).</p>
+        <label>Nom</label><input name="nom" required value="${esc(nom)}" placeholder="Ex : sandwich jambon-beurre">
+        <label>Calories (kcal)</label><input name="kcal" type="number" min="1" max="5000" required inputmode="numeric" value="${kcal}">
+        <label>Repas</label><select name="repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select>
+        <button class="bouton">Ajouter</button>
+      </form>`;
+    A().$("#retour").onclick = () => ouvrirAjout(repas);
+    A().$("#f-rapide").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      await A().DB.ajouterEntree({ date: dateJour, repas: f.get("repas"), source: "rapide", code: null, nom: f.get("nom").trim(), quantite_g: null, kcal: Number(f.get("kcal")) });
+      A().toast("Ajouté ✓"); afficher();
+    };
+  }
+
+  // ================================================================
+  //  SCAN DU CODE-BARRES (appareil photo)
+  // ================================================================
+  function chargerScript(src) {
+    return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("Impossible de charger le lecteur de code-barres (réseau ?)")); document.head.appendChild(s); });
+  }
+  async function lancerScan(surCode) {
+    const zone = A().$("#zone-scan");
+    if (!navigator.mediaDevices?.getUserMedia) return A().toast("Appareil photo indisponible sur ce navigateur.");
+    zone.innerHTML = `<div class="scan"><video id="video-scan" playsinline muted></video><div class="scan-cadre"></div>
+      <button class="bouton petit secondaire" id="stop-scan" style="margin-top:8px">Annuler</button>
+      <details style="margin-top:8px"><summary class="doux">Saisir le code à la main</summary>
+        <div class="ligne" style="margin-top:6px"><input id="code-main" inputmode="numeric" placeholder="3017620422003"><button class="bouton petit" id="ok-code" style="flex:none">OK</button></div></details></div>`;
+    const fini = (code) => { arreterScan(); zone.innerHTML = ""; surCode(code); };
+    A().$("#stop-scan").onclick = () => { arreterScan(); zone.innerHTML = ""; };
+    A().$("#ok-code").onclick = () => { const c = A().$("#code-main").value.replace(/\D/g, ""); if (c.length >= 8) fini(c); };
+    const video = A().$("#video-scan");
+    try {
+      if ("BarcodeDetector" in window) {
+        // Lecteur intégré au navigateur (Android / Chrome)
+        const flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        video.srcObject = flux; await video.play();
+        const det = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+        scan = { stop: () => flux.getTracks().forEach((t) => t.stop()), actif: true };
+        const boucle = async () => {
+          if (!scan?.actif) return;
+          try { const r = await det.detect(video); if (r[0]?.rawValue) return fini(r[0].rawValue); } catch (e) {}
+          setTimeout(boucle, 250);
+        };
+        boucle();
+      } else {
+        // iPhone : bibliothèque ZXing, chargée seulement à ce moment-là
+        if (!window.ZXingBrowser) await chargerScript("https://cdn.jsdelivr.net/npm/@zxing/browser@0.2.1/umd/zxing-browser.min.js");
+        const lecteur = new window.ZXingBrowser.BrowserMultiFormatReader();
+        const ctrl = await lecteur.decodeFromConstraints({ video: { facingMode: "environment" } }, video, (res) => {
+          if (res && scan?.actif) fini(res.getText());
+        });
+        scan = { stop: () => ctrl.stop(), actif: true };
+      }
+    } catch (e) {
+      arreterScan();
+      const lib = /lecteur/.test(e.message);
+      zone.innerHTML = `<div class="alerte">Scan impossible : ${A().esc(e.message)}<br>${lib ? "Vérifie ta connexion internet." : "Autorise l'appareil photo (Réglages iPhone › Safari › Appareil photo)."} Tu peux aussi saisir le code (les chiffres sous le code-barres) :</div>
+        <div class="ligne"><input id="code-main2" inputmode="numeric" placeholder="3017620422003"><button class="bouton petit" id="ok-code2" style="flex:none">OK</button></div>`;
+      A().$("#ok-code2").onclick = () => { const c = A().$("#code-main2").value.replace(/\D/g, ""); if (c.length >= 8) { zone.innerHTML = ""; surCode(c); } };
+    }
+  }
+  function arreterScan() { if (scan) { scan.actif = false; try { scan.stop(); } catch (e) {} scan = null; } }
+  window.addEventListener("hashchange", arreterScan);
+
+  // ---------------- Carte de l'accueil ----------------
+  async function carteAccueil(el) {
+    if (!el) return;
+    try {
+      const d = await donneesJour(A().aujourdhui());
+      el.innerHTML = `<h3>🍽️ Calories du jour</h3>
+        <div class="ligne"><div><div class="moyen">${kcalFmt(Math.max(0, d.restant))}</div><div class="doux">${d.restant < 0 ? "kcal de dépassement : " + kcalFmt(-d.restant) : "kcal restantes"}</div></div>
+        <div style="text-align:right"><div class="doux">Mangé ${kcalFmt(d.mange)}</div><div class="doux">Sport +${kcalFmt(d.brule)}</div><div class="doux">Objectif ${kcalFmt(d.objectif.valeur)}</div></div></div>`;
+    } catch (e) {
+      el.innerHTML = `<h3>🍽️ Calories du jour</h3><div class="doux">Suivi des repas à activer (mise à jour SQL).</div>`;
+    }
+  }
+
+  window.EcranRepas = { afficher, carteAccueil, ciqual, chercherCiqual, depuisOFF };
+})();
