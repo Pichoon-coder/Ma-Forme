@@ -830,7 +830,10 @@
     const nbAppareils = await DB.compterAbonnements().catch(() => 0);
     const autorise = Notification.permission === "granted";
     const reg = await navigator.serviceWorker.getRegistration();
-    const abo = reg && (await reg.pushManager.getSubscription());
+    let abo = reg && (await reg.pushManager.getSubscription());
+    // abonnement fait avec d'anciennes clés du serveur : à refaire
+    const cleServeur = await DB.clePush().catch(() => null);
+    if (abo && cleServeur && localStorage.getItem("cle_push") !== cleServeur) abo = null;
     ecrire(`
       <p style="margin-top:0">${abo && autorise ? "✅ Notifications activées sur cet appareil." : Notification.permission === "denied" ? "🚫 Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Ma Forme." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
       <p class="doux">${nbAppareils} appareil(s) abonné(s) sur ton compte.</p>
@@ -844,14 +847,20 @@
         const r = await navigator.serviceWorker.register("sw.js");
         await navigator.serviceWorker.ready;
         const cle = await DB.clePush();
-        const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64VersOctets(cle) }));
+        const ancien = await r.pushManager.getSubscription();
+        if (ancien) await ancien.unsubscribe().catch(() => {});
+        const sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64VersOctets(cle) });
+        localStorage.setItem("cle_push", cle);
         await DB.enregistrerAbonnement(sub.toJSON(), (ios ? "iPhone" : navigator.platform) + " · " + new Date().toLocaleDateString("fr-FR"));
         toast("Notifications activées ✓");
         blocNotifications();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
     document.getElementById("notif-test").onclick = async () => {
-      try { const r = await DB.notificationTest(); toast(r?.appareils ? "Notification envoyée 📨" : "Aucun appareil n'a reçu la notification.", 4000); }
+      try {
+        const r = await DB.notificationTest();
+        toast(r?.appareils ? "Notification envoyée 📨" : "Échec : " + (r?.erreur || (r?.erreurs || []).join(" / ") || "aucun appareil abonné"), 8000);
+      }
       catch (err) { toast("Erreur : " + err.message, 5000); }
     };
   }

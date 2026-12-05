@@ -74,7 +74,11 @@
       },
       async notificationTest() {
         const { data, error } = await sb.functions.invoke("rappels", { body: { action: "test" } });
-        if (error) throw new Error(error.message);
+        if (error) {
+          let detail = error.message;
+          try { detail = (await error.context.json()).erreur || detail; } catch (e) {}
+          throw new Error(detail);
+        }
         return data;
       },
       async enregistrerSeance(s) {
