@@ -168,3 +168,9 @@ button.badge { cursor: pointer; color: var(--texte); font-size: .9rem; padding: 
 .ligne > .bouton.petit { flex: 1; }
 .voir-mdp { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: .9rem; margin: 10px 0 0; cursor: pointer; }
 .voir-mdp input { width: 20px; height: 20px; accent-color: var(--principal); }
+/* Logo */
+.logo-entete { width: 30px; height: 30px; border-radius: 8px; }
+.logo-connexion { width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 8px 24px rgba(30,27,75,.25); margin-top: 24px; }
+.nom-connexion { font-size: 1.9rem; margin: 14px 0 4px; letter-spacing: -.01em; }
+body.sans-entete .entete { display: none; }
+body.sans-entete main { padding-top: calc(14px + env(safe-area-inset-top)); }
