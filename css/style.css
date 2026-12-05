@@ -139,7 +139,7 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .ch-anneau { position: relative; width: min(62vw, 250px); margin: 6px auto 2px; }
 .ch-anneau svg { width: 100%; transform: rotate(-90deg); }
 .ch-fond { fill: none; stroke: var(--bord); stroke-width: 16; }
-.ch-progres { fill: none; stroke: var(--ph); stroke-width: 16; stroke-linecap: round; transition: stroke-dashoffset .2s linear, stroke .3s; }
+.ch-progres { fill: none; stroke: var(--ph); stroke-width: 16; stroke-linecap: round; transition: stroke .3s; }
 .ch-temps { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(3rem, 17vw, 4.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
 .ch-fait { background: var(--succes); margin: 4px 0 6px; }
 .ch-consigne { color: var(--doux); font-size: .88rem; margin: 6px 4px; }
@@ -164,3 +164,5 @@ button.badge { cursor: pointer; color: var(--texte); font-size: .9rem; padding: 
 .mini-chrono.phase-repos { background: #ea580c; }
 .mini-chrono.phase-prepa { background: #2563eb; }
 .mc-temps { font-weight: 800; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.echanger { flex: none; align-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--bord); background: var(--carte); font-size: 1.1rem; cursor: pointer; }
+.ligne > .bouton.petit { flex: 1; }
