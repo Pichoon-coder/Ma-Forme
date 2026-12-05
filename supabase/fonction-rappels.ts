@@ -19,7 +19,8 @@ const CORS = {
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 async function reglage(cle: string) {
-  const { data } = await sb.from("reglages_prives").select("valeur").eq("cle", cle).maybeSingle();
+  const { data, error } = await sb.from("reglages_prives").select("valeur").eq("cle", cle).maybeSingle();
+  if (error) throw new Error("Lecture des réglages impossible : " + error.message);
   return data?.valeur as string | undefined;
 }
 async function clesVapid() {
@@ -27,7 +28,8 @@ async function clesVapid() {
   if (!pub || !priv) {
     const k = webpush.generateVAPIDKeys();
     pub = k.publicKey; priv = k.privateKey;
-    await sb.from("reglages_prives").upsert([{ cle: "vapid_public", valeur: pub }, { cle: "vapid_prive", valeur: priv }]);
+    const { error } = await sb.from("reglages_prives").upsert([{ cle: "vapid_public", valeur: pub }, { cle: "vapid_prive", valeur: priv }]);
+    if (error) throw new Error("Enregistrement des clés impossible : " + error.message);
   }
   webpush.setVapidDetails("mailto:rappels@ma-forme.app", pub, priv);
   return pub;
@@ -46,8 +48,9 @@ const enMinutes = (h?: string) => { const [a, b] = (h || "").split(":").map(Numb
 // on envoie dans les 3 heures qui suivent l'heure choisie (si le cron a eu un raté)
 const dansLaFenetre = (now: number, h: number | null) => h != null && now >= h && now < h + 180;
 
-async function envoyer(userId: string, message: Record<string, string>) {
-  const { data: abos } = await sb.from("abonnements_push").select("*").eq("user_id", userId);
+async function envoyer(userId: string, message: Record<string, string>, erreurs: string[] = []) {
+  const { data: abos, error } = await sb.from("abonnements_push").select("*").eq("user_id", userId);
+  if (error) throw new Error("Lecture des abonnements impossible : " + error.message);
   let ok = 0;
   for (const a of abos || []) {
     try {
@@ -56,7 +59,7 @@ async function envoyer(userId: string, message: Record<string, string>) {
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await sb.from("abonnements_push").delete().eq("id", a.id); // appareil désabonné
-      else console.error("Échec d'envoi", code, (e as Error).message);
+      else { console.error("Échec d'envoi", code, (e as Error).message, (e as { body?: string }).body); erreurs.push(`${code} ${(e as { body?: string }).body || (e as Error).message}`); }
     }
   }
   return ok;
@@ -114,8 +117,9 @@ Deno.serve(async (req) => {
     const jeton = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data } = await sb.auth.getUser(jeton);
     if (!data?.user) return json({ erreur: "non connecté" }, 401);
-    const n = await envoyer(data.user.id, { titre: "🔔 Test réussi", corps: "Les rappels de Ma Forme arriveront ici.", url: "./#profil", tag: "test" });
-    return json({ appareils: n });
+    const erreurs: string[] = [];
+    const n = await envoyer(data.user.id, { titre: "🔔 Test réussi", corps: "Les rappels de Ma Forme arriveront ici.", url: "./#profil", tag: "test" }, erreurs);
+    return json({ appareils: n, erreurs });
   } catch (e) {
     console.error(e);
     return json({ erreur: (e as Error).message }, 500);
