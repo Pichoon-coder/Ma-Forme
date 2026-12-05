@@ -187,3 +187,14 @@ body.sans-entete main { padding-top: calc(14px + env(safe-area-inset-top)); }
 .scan video { width: 100%; max-height: 300px; border-radius: 14px; background: #000; object-fit: cover; }
 .scan-cadre { position: absolute; left: 12%; right: 12%; top: 35%; height: 70px; border: 3px solid #f59e0b; border-radius: 10px; pointer-events: none; }
 button[disabled] { opacity: .4; }
+/* ---------------- PROFIL (menu par thèmes) ---------------- */
+.profil-tete { display: flex; align-items: center; gap: 14px; margin: 10px 4px 16px; }
+.menu-profil { background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); overflow: hidden; }
+.menu-ligne { display: flex; align-items: center; gap: 12px; padding: 14px; color: var(--texte); text-decoration: none; border-top: 1px solid var(--bord); min-height: 44px; }
+.menu-ligne:first-child { border-top: none; }
+.menu-ligne:active { background: var(--fond); }
+.menu-ligne b { font-size: 1rem; }
+.menu-ligne .doux { font-size: .84rem; }
+.menu-icone { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--fond); font-size: 1.3rem; }
+.rappel-ligne { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.rappel-ligne + .rappel-ligne { border-top: 1px solid var(--bord); }
