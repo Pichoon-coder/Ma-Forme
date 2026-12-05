@@ -1,6 +1,6 @@
 {
-  "name": "Ma Forme",
-  "short_name": "Ma Forme",
+  "name": "Bascule",
+  "short_name": "Bascule",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f4f6f5",
