@@ -89,6 +89,11 @@
         const k = abo.keys || {};
         ok(await sb.from("abonnements_push").upsert({ endpoint: abo.endpoint, p256dh: k.p256dh, auth: k.auth, appareil, user_id: user.id }, { onConflict: "endpoint" }));
       },
+      async listerAbonnements() {
+        return ok(await sb.from("abonnements_push").select("id, endpoint, appareil, created_at").eq("user_id", user.id).order("created_at", { ascending: false }));
+      },
+      async supprimerAbonnement(id) { ok(await sb.from("abonnements_push").delete().eq("id", id).eq("user_id", user.id)); },
+      async supprimerAbonnementEndpoint(endpoint) { ok(await sb.from("abonnements_push").delete().eq("endpoint", endpoint).eq("user_id", user.id)); },
       async compterAbonnements() {
         const { count } = await sb.from("abonnements_push").select("id", { count: "exact", head: true }).eq("user_id", user.id);
         return count || 0;
@@ -182,6 +187,9 @@
       async clePush() { throw new Error("Notifications indisponibles en mode démo."); },
       async enregistrerAbonnement() {},
       async compterAbonnements() { return 0; },
+      async listerAbonnements() { return []; },
+      async supprimerAbonnement() {},
+      async supprimerAbonnementEndpoint() {},
       async notificationTest() { throw new Error("Indisponible en mode démo."); },
       async enregistrerSeance(s) {
         const db = donnees(); const l = db.donnees[user.id].seances;

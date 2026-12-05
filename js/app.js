@@ -954,18 +954,40 @@
         ? `<p>Pour recevoir les rappels sur iPhone, ouvre l'appli <b>depuis son icône sur l'écran d'accueil</b> (Safari → Partager → Sur l'écran d'accueil), puis reviens ici.</p>`
         : `<p class="doux">Ce navigateur ne gère pas les notifications.</p>`);
     }
-    const nbAppareils = await DB.compterAbonnements().catch(() => 0);
+    const nomAppareil = () => {
+      const ua = navigator.userAgent;
+      const type = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "PC Windows" : "Appareil";
+      return `${type} (${installee ? "appli" : "navigateur"})`;
+    };
     const autorise = Notification.permission === "granted";
     const reg = await navigator.serviceWorker.getRegistration();
     let abo = reg && (await reg.pushManager.getSubscription());
     // abonnement fait avec d'anciennes clés du serveur : à refaire
     const cleServeur = await DB.clePush().catch(() => null);
     if (abo && cleServeur && localStorage.getItem("cle_push") !== cleServeur) abo = null;
+    const appareils = await DB.listerAbonnements().catch(() => []);
+    const ici = abo?.endpoint;
+    // nettoyage : un abonnement de CET appareil remplacé (même nom, plus ancien) ne sert plus
+    if (ici) for (const a of appareils) {
+      const type = nomAppareil().split(" (")[0];
+      const memeAppareil = a.appareil?.startsWith(nomAppareil()) || (a.appareil?.startsWith(type + " · ")); // ancien format de nom
+      if (a.endpoint !== ici && memeAppareil) await DB.supprimerAbonnement(a.id).catch(() => {});
+    }
+    const liste = (await DB.listerAbonnements().catch(() => appareils));
+    const date = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
     ecrire(`
-      <p style="margin-top:0">${abo && autorise ? "✅ Notifications activées sur cet appareil." : Notification.permission === "denied" ? "🚫 Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Ma Forme." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
-      <p class="doux">${nbAppareils} appareil(s) abonné(s) sur ton compte.</p>
+      <p style="margin-top:0">${abo && autorise ? "✅ Notifications activées sur cet appareil." : Notification.permission === "denied" ? "🚫 Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Bascule." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
       ${abo && autorise ? "" : `<button class="bouton" id="notif-on" type="button">🔔 Activer les notifications</button>`}
-      <button class="bouton secondaire" id="notif-test" type="button" ${abo ? "" : "hidden"}>Envoyer une notification de test</button>`);
+      <button class="bouton secondaire" id="notif-test" type="button" ${abo ? "" : "hidden"}>Envoyer une notification de test</button>
+      <h3 style="margin:16px 0 4px">Appareils abonnés (${liste.length})</h3>
+      ${liste.length ? liste.map((a) => `
+        <div class="entree">
+          <div style="flex:1"><div>${esc((a.appareil || "Appareil").split(" · ")[0])}${a.endpoint === ici ? ` <span class="badge gagne">cet appareil</span>` : ""}</div>
+            <div class="doux">Activé le ${date(a.created_at)}</div></div>
+          <button class="bouton petit secondaire" type="button" data-retirer="${a.id}" style="flex:none">Retirer</button>
+        </div>`).join("") : `<p class="doux">Aucun appareil : les rappels ne peuvent pas t'arriver.</p>`}`);
+
     const on = document.getElementById("notif-on");
     if (on) on.onclick = async () => {
       try {
@@ -975,10 +997,14 @@
         await navigator.serviceWorker.ready;
         const cle = await DB.clePush();
         const ancien = await r.pushManager.getSubscription();
-        if (ancien) await ancien.unsubscribe().catch(() => {});
+        if (ancien) {
+          // l'ancien abonnement est retiré de l'iPhone ET de la base
+          await DB.supprimerAbonnementEndpoint(ancien.endpoint).catch(() => {});
+          await ancien.unsubscribe().catch(() => {});
+        }
         const sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64VersOctets(cle) });
         localStorage.setItem("cle_push", cle);
-        await DB.enregistrerAbonnement(sub.toJSON(), (ios ? "iPhone" : navigator.platform) + " · " + new Date().toLocaleDateString("fr-FR"));
+        await DB.enregistrerAbonnement(sub.toJSON(), nomAppareil() + " · " + new Date().toLocaleDateString("fr-FR"));
         toast("Notifications activées ✓");
         blocNotifications();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
@@ -986,11 +1012,22 @@
     document.getElementById("notif-test").onclick = async () => {
       try {
         const r = await DB.notificationTest();
-        toast(r?.appareils ? "Notification envoyée 📨" : "Échec : " + (r?.erreur || (r?.erreurs || []).join(" / ") || "aucun appareil abonné"), 8000);
-      }
-      catch (err) { toast("Erreur : " + err.message, 5000); }
+        toast(r?.appareils ? `Notification envoyée à ${r.appareils} appareil(s) 📨` : "Échec : " + (r?.erreur || (r?.erreurs || []).join(" / ") || "aucun appareil abonné"), 8000);
+      } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
+    bloc.querySelectorAll("[data-retirer]").forEach((b) => (b.onclick = async () => {
+      const a = liste.find((x) => x.id === b.dataset.retirer);
+      const cetAppareil = a?.endpoint === ici;
+      if (!confirm(cetAppareil ? "Ne plus recevoir les rappels sur cet appareil ?" : "Retirer cet appareil ? Il ne recevra plus les rappels.")) return;
+      try {
+        await DB.supprimerAbonnement(a.id);
+        if (cetAppareil) await abo.unsubscribe().catch(() => {});
+        toast("Appareil retiré ✓");
+        blocNotifications();
+      } catch (err) { toast("Erreur : " + err.message, 5000); }
+    }));
   }
+
 
   // Case "Afficher le mot de passe" (fonctionne partout dans l'appli)
   document.addEventListener("change", (e) => {
