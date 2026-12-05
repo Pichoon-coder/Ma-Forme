@@ -166,3 +166,5 @@ button.badge { cursor: pointer; color: var(--texte); font-size: .9rem; padding: 
 .mc-temps { font-weight: 800; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .echanger { flex: none; align-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--bord); background: var(--carte); font-size: 1.1rem; cursor: pointer; }
 .ligne > .bouton.petit { flex: 1; }
+.voir-mdp { display: flex; align-items: center; gap: 8px; color: var(--doux); font-size: .9rem; margin: 10px 0 0; cursor: pointer; }
+.voir-mdp input { width: 20px; height: 20px; accent-color: var(--principal); }
