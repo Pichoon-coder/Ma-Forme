@@ -697,7 +697,7 @@
     { id: "infos", icone: "👤", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
     { id: "poids", icone: "⚖️", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
     { id: "programme", icone: "💪", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
-    { id: "calories", icone: "🍽️", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : " (auto)") : "À activer (mise à jour SQL)" },
+    { id: "calories", icone: "🍽️", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
     { id: "montre", icone: "⌚", titre: "Montre & app Santé", resume: (p) => {
       if (!p.cle_sante) return "Non configurée";
       const der = (etat.sante || []).slice(-1)[0];
@@ -791,9 +791,15 @@
         <h3>🍽️ Calories</h3>
         <label>Ta journée, hors sport</label>
         <select name="activite_quotidienne">${Object.entries(window.Calories.R.activites).map(([v, o]) => `<option value="${v}" ${(p.activite_quotidienne || "assis") === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
+        ${"rythme_perte" in p || DB.modeDemo ? `<label>Rythme de perte visé</label>
+        <select name="rythme_perte">${Object.entries(window.Calories.R.rythmes).map(([v, o]) => `<option value="${v}" ${String(Number(p.rythme_perte || 0.5)) === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
+        <label>Calories du sport ajoutées à ton budget</label>
+        <select name="part_sport">${Object.entries(window.Calories.R.partsSport).map(([v, t]) => `<option value="${v}" ${String(p.part_sport ?? 100) === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <p class="doux">Les montres et les calculs surestiment souvent le sport : n'en compter que la moitié aide à perdre au rythme prévu.</p>` : `<div class="alerte">Pour choisir ton rythme de perte, lance la mise à jour SQL <b>mise-a-jour-6-calories.sql</b>.</div>`}
+        ${window.Calories.objectif(p, stats().actuel).auPlancher ? `<div class="alerte">Avec ce rythme, le calcul descend sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal : l'objectif est bloqué à ce minimum, donc la perte sera un peu moins rapide.</div>` : ""}
         <label>Objectif par jour (kcal) — laisse vide pour le calcul automatique</label>
         <input type="number" name="objectif_kcal" min="1000" max="5000" step="10" inputmode="numeric" value="${p.objectif_kcal || ""}" placeholder="${window.Calories.objectif(p, stats().actuel).objectif} (calcul auto)">
-        <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.R.deficit} kcal, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
+        <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.deficitDe(p)} kcal selon ton rythme, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
       </div>` : `<div class="alerte">Le suivi des calories demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b> dans Supabase.</div>`) : ""}
 
       ${voir("rappels") && !premiere ? (avecRappels ? `<div class="carte">
@@ -870,6 +876,8 @@
         if (present(n)) d[n] = (f.get(n) || "").trim() || null;
       }
       for (const n of ["taille_cm", "poids_depart", "poids_objectif"]) if (present(n)) d[n] = Number(f.get(n));
+      if (present("rythme_perte")) d.rythme_perte = Number(f.get("rythme_perte")) || 0.5;
+      if (present("part_sport")) d.part_sport = Number(f.get("part_sport"));
       if (present("objectif_kcal")) d.objectif_kcal = Number(f.get("objectif_kcal")) || null;
       if (present("rappel_sport")) bools.add("rappel_sport");
       for (const n of bools) d[n] = !!f.get(n);

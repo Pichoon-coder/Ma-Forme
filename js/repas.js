@@ -44,18 +44,24 @@
     ciq = d;
     return d;
   }
+  // Mots ignorés dans la recherche ("rôti DE porc", "pâtes AU beurre"...)
+  const VIDES = new Set("de du des la le les au aux un une et a en avec sans pour sur l d".split(" "));
+  // "pommes" -> "pomme", "rôtie" -> "roti", "cuite" -> "cuit" : on compare des racines
+  const racine = (m) => (m.length > 4 ? m.replace(/(es|s|x|e)$/, "") : m.replace(/s$/, ""));
   function chercherCiqual(q) {
-    const mots = normaliser(q).split(/[^a-z0-9]+/).filter((m) => m.length > 1);
+    const mots = normaliser(q).split(/[^a-z0-9]+/).filter((m) => m.length > 1 && !VIDES.has(m)).map(racine);
     if (!mots.length) return [];
     const res = [];
     for (const a of ciq.liste) {
-      let score = 0, ok = true;
+      let score = 0, manquants = 0;
       for (const m of mots) {
         const i = a.norm.indexOf(" " + m);
-        if (i < 0) { if (a.norm.includes(m)) { score += 50; continue; } ok = false; break; }
-        score += i;
+        if (i >= 0) score += i;
+        else if (a.norm.includes(m)) score += 50;
+        else { manquants++; score += 400; }
       }
-      if (!ok) continue;
+      // tous les mots doivent être trouvés (un seul peut manquer s'il y en a 3 ou plus)
+      if (manquants > (mots.length >= 3 ? 1 : 0)) continue;
       if (a.norm.startsWith(" " + mots[0])) score -= 30;
       score += a.nom.length / 4;
       if (/cru|nature|cuit|entier/.test(a.norm)) score -= 3;
@@ -86,13 +92,29 @@
     const d = await r.json();
     return d.status === 1 && d.product ? depuisOFF(d.product) : null;
   }
+  // Recherche dans les produits du commerce. L'ancienne recherche d'Open Food Facts
+  // (search.pl) est souvent saturée (erreur 503) : on passe d'abord par leur nouveau
+  // moteur de recherche, puis par l'ancien en secours.
   async function chercherOFF(q) {
-    const url = `${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&lc=fr&cc=fr&fields=${CHAMPS_OFF}`;
-    const r = await fetch(url);
-    if (r.status === 429) throw new Error("Trop de recherches : attends une minute (limite d'Open Food Facts).");
-    if (!r.ok) throw new Error("Open Food Facts ne répond pas (" + r.status + ")");
-    const d = await r.json();
-    return (d.products || []).map(depuisOFF).filter(Boolean);
+    const essais = [
+      async () => {
+        const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=25&langs=fr&fields=${CHAMPS_OFF}`);
+        if (!r.ok) throw new Error(r.status);
+        const d = await r.json();
+        return (d.hits || []).map((p) => ({ ...p, product_name_fr: p.product_name_fr || p.product_name?.fr || p.product_name?.main || (typeof p.product_name === "string" ? p.product_name : ""), product_name: typeof p.product_name === "string" ? p.product_name : "", brands: Array.isArray(p.brands) ? p.brands.join(",") : p.brands || "" }));
+      },
+      async () => {
+        const r = await fetch(`${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&lc=fr&cc=fr&fields=${CHAMPS_OFF}`);
+        if (!r.ok) throw new Error(r.status);
+        return (await r.json()).products || [];
+      },
+    ];
+    let derniere = "";
+    for (const essai of essais) {
+      try { return (await essai()).map(depuisOFF).filter(Boolean); }
+      catch (e) { derniere = e.message; }
+    }
+    throw new Error(derniere === "429" ? "Trop de recherches : attends une minute (limite d'Open Food Facts)." : "Open Food Facts est surchargé en ce moment (" + derniere + "). Réessaie plus tard, ou scanne le code-barres : le scan passe par un autre accès qui marche mieux.");
   }
 
   // ---------------- Données du jour ----------------
@@ -108,9 +130,11 @@
     const ignorees = j.activites.filter((a) => !acts.some((x) => x.id === a.id));
     const sante = (etat.sante || []).find((x) => x.date === date);
     const mange = j.entrees.reduce((t, e) => t + Number(e.kcal || 0), 0);
-    const brule = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
+    const bruleReel = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
+    const part = K().partSport(etat.profil);
+    const brule = Math.round(bruleReel * part);
     const macros = ["proteines", "glucides", "lipides"].map((k) => j.entrees.reduce((t, e) => t + Number(e[k] || 0), 0));
-    return { ...j, activites: acts, ignorees, sante, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb };
+    return { ...j, activites: acts, ignorees, sante, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb, bruleReel, part };
   }
 
   // ================================================================
@@ -147,7 +171,7 @@
         <div class="barre"><div style="width:${pct}%;${depasse ? "background:#fdba74" : ""}"></div></div>
         <div class="kcal-ligne">
           <span><b>${kcalFmt(d.objectif.valeur)}</b><br>objectif</span>
-          <span>+ <b>${kcalFmt(d.brule)}</b><br>sport</span>
+          <span>+ <b>${kcalFmt(d.brule)}</b><br>sport${d.part < 1 && d.bruleReel ? ` (${Math.round(d.part * 100)} %)` : ""}</span>
           <span>− <b>${kcalFmt(d.mange)}</b><br>mangé</span>
         </div>
       </div>
@@ -167,7 +191,7 @@
       }).join("")}
 
       <div class="carte">
-        <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.brule ? kcalFmt(d.brule) + " kcal" : ""}</span></div>
+        <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
         ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
         ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" && d.seance ? " (séance déduite)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
             <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
