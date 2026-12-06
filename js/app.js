@@ -163,6 +163,7 @@
   // ================================================================
   const lundiDe = (d) => ajouterJours(d, -((new Date(d + "T12:00:00").getDay() + 6) % 7));
   const sportFait = (j) => etat.seances.some((x) => x.date === j && x.terminee) || activitesDu(j).length > 0;
+  // Minutes de sport du jour : séance validée + séances libres / minutes de la montre (addition)
   const minutesSport = (j) => (etat.seances.find((x) => x.date === j && x.terminee)?.duree_min || 0) + activitesRetenuesDu(j).reduce((t, a) => t + Number(a.minutes || 0), 0);
   const enduranceDu = (j) => cardioFait(j)?.minutes || 0;
 
