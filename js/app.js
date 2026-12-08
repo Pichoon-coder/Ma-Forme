@@ -134,7 +134,7 @@
     const peutCreer = C.inscriptionOuverte || DB.modeDemo;
     ecran.innerHTML = `
       <div class="connexion">
-        <div class="centre"><img src="icone.svg?v=8" alt="" class="logo-connexion"><h2 class="nom-connexion">${esc(C.nomAppli)}</h2>
+        <div class="centre"><img src="icone.svg" alt="" class="logo-connexion"><h2 class="nom-connexion">${esc(C.nomAppli)}</h2>
         <p class="doux">${mode === "inscription" ? "Crée ton compte" : "Connecte-toi pour suivre ta progression"}</p></div>
         ${DB.modeDemo ? `<div class="alerte">Mode démo : les données restent uniquement sur cet appareil. Renseigne Supabase dans <b>js/config.js</b> pour la vraie version en ligne.</div>` : ""}
         <form class="carte" id="f-cnx">
@@ -744,7 +744,7 @@
     const p = etat.profil;
     ecran.innerHTML = `
       <div class="profil-tete">
-        <img src="icone.svg?v=11" alt="" class="logo-entete" style="width:56px;height:56px;border-radius:14px">
+        <img src="icone.svg" alt="" class="logo-entete" style="width:56px;height:56px;border-radius:14px">
         <div><h2 style="margin:0">${esc(p.prenom || "Mon profil")}</h2><div class="doux">${esc(etat.user.email)}${DB.modeDemo ? " · mode démo" : ""}</div></div>
       </div>
       <nav class="menu-profil">${SECTIONS_PROFIL.map((sct) => `
@@ -1375,7 +1375,7 @@
     document.getElementById("titre-appli").textContent = C.nomAppli;
     document.title = C.nomAppli;
     document.getElementById("badge-demo").hidden = !DB.modeDemo;
-    if ("serviceWorker" in navigator && !DB.modeDemo) navigator.serviceWorker.register("sw.js").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     DB.surChangementAuth((evt) => {
       if (evt === "PASSWORD_RECOVERY") { location.hash = "#profil-compte"; setTimeout(() => toast("Choisis ton nouveau mot de passe ci-dessous.", 5000), 500); }
     });

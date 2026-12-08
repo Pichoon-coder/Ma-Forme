@@ -37,7 +37,7 @@
   // ---------------- Table Ciqual (chargée une fois) ----------------
   async function ciqual() {
     if (ciq) return ciq;
-    const r = await fetch("data/ciqual.json?v=11");
+    const r = await fetch("data/ciqual.json");
     const d = await r.json();
     d.liste = d.aliments.map(([code, nom, groupe, kcal, p, g, l]) => ({
       source: "ciqual", code: String(code), cle: "ciqual:" + code, nom, groupe,

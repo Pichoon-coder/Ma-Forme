@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Bascule">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="manifest" href="manifest.json?v=21">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icone.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icone-180.png?v=21">
-  <link rel="stylesheet" href="css/style.css?v=22">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="entete">
-    <img src="icone.svg?v=21" alt="" class="logo-entete">
+    <img src="icone.svg" alt="" class="logo-entete">
     <h1 id="titre-appli">Bascule</h1>
     <span id="badge-demo" class="badge-demo" hidden>MODE DÉMO</span>
   </header>
@@ -34,20 +34,20 @@
   <div id="toast" class="toast" hidden></div>
 
   <!-- Bibliothèques externes (gratuites) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 
   <!-- Fichiers de l'appli : modifie surtout config.js et exercices.js
-       ?v=3 : augmente ce numéro après chaque modification pour forcer
-       la mise à jour sur les téléphones -->
-  <script src="js/icones.js?v=21"></script>
-  <script src="js/config.js?v=21"></script>
-  <script src="js/exercices.js?v=21"></script>
-  <script src="js/programme.js?v=21"></script>
-  <script src="js/chrono.js?v=21"></script>
-  <script src="js/calories.js?v=21"></script>
-  <script src="js/repas.js?v=21"></script>
-  <script src="js/db.js?v=21"></script>
-  <script src="js/app.js?v=22"></script>
+       Plus besoin de ?v= : le service worker (sw.js) va chercher tout seul
+       la dernière version, et garde une copie pour le mode hors ligne -->
+  <script src="js/icones.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/exercices.js"></script>
+  <script src="js/programme.js"></script>
+  <script src="js/chrono.js"></script>
+  <script src="js/calories.js"></script>
+  <script src="js/repas.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
