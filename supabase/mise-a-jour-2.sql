@@ -10,7 +10,7 @@ alter table public.reglages_prives enable row level security;   -- aucune règle
 revoke all on public.reglages_prives from anon, authenticated;
 
 insert into public.reglages_prives (cle, valeur) values
-  ('code_invitation', 'FORME2026'),                         -- ★ ton code d'invitation
+  ('code_invitation', 'A-CHANGER'),                         -- ★ ton code d'invitation, EN MAJUSCULES (ne le publie jamais ici)
   ('cron_secret', replace(gen_random_uuid()::text, '-', ''))
 on conflict (cle) do nothing;
 
