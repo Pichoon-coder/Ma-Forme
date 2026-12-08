@@ -75,7 +75,7 @@ const REPAS: [string, string, { icone: string; titre: string; texte: string }][]
 async function tournee() {
   let { data: profils, error } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true,rappel_pdj.eq.true,rappel_dej.eq.true,rappel_din.eq.true");
   if (error) {
-    // colonnes des rappels de repas absentes (mise-a-jour-4.sql pas encore lancée) : on garde sport + pesée
+    // colonnes des rappels de repas absentes (installation.sql pas relancé) : on garde sport + pesée
     ({ data: profils, error } = await sb.from("profils").select("*").or("rappel_sport.eq.true,rappel_pesee.eq.true"));
     if (error) throw new Error("Lecture des profils impossible : " + error.message);
   }
@@ -137,7 +137,9 @@ async function importSante(c: Record<string, unknown>) {
   if (error) throw new Error("Lecture du profil impossible : " + error.message);
   if (!p) return json({ ok: false, message: "Clé Bascule inconnue : copie-la à nouveau depuis le profil." }, 401);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(c.date || "")) ? String(c.date) : maintenantLocal(p.fuseau).date;
-  const pas = nombre(c.pas), kcal = nombre(c.kcal), minutes = nombre(c.minutes);
+  // le raccourci iPhone envoie 2 sommes de pas (montre et iPhone) : on garde la plus grande
+  const pas = c.pas != null && c.pas !== "" ? nombre(c.pas) : Math.max(nombre(c.pas_montre) ?? 0, nombre(c.pas_iphone) ?? 0);
+  const kcal = nombre(c.kcal), minutes = nombre(c.minutes);
   const { error: e1 } = await sb.from("sante_jour").upsert({ user_id: p.id, date, pas, kcal_actives: kcal, minutes_exercice: minutes, maj: new Date().toISOString() });
   if (e1) throw new Error("Enregistrement impossible : " + e1.message);
   // une seule activité "montre" par jour, remplacée à chaque envoi
