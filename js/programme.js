@@ -100,7 +100,7 @@
 
   // ---------------- Construction de la séance ----------------
   // options.variante     : n° de tirage (bouton "Changer la séance")
-  // options.remplacements : { idExerciceOrigine: idNouvelExercice } (bouton 🔄 sur un exercice)
+  // options.remplacements : { idExerciceOrigine: idNouvelExercice } (bouton « remplacer » sur un exercice)
   function seanceDuJour(profil, dateStr, poidsActuel, lieuChoisi, options = {}) {
     const date = new Date(dateStr + "T12:00:00");
     const jour = date.getDay();               // 0 = dimanche
@@ -129,7 +129,7 @@
       ]});
       const etir = parGroupe("etirement").slice(0, 3);
       if (etir.length) base.blocs.push({ titre: "Mobilité (facultatif, 5 min)", type: "retour", items: etir.map((e) => item(e, "30 s", null, 30)) });
-      if (options.cardioFait?.minutes) base.conseils.push(`✅ Séance libre enregistrée : ${options.cardioFait.libelle}. Bravo !`);
+      if (options.cardioFait?.minutes) base.conseils.push(`Séance libre enregistrée : ${options.cardioFait.libelle}. Bravo !`);
       base.dureeEstimee = 20;
       return base;
     }
@@ -152,7 +152,7 @@
     let nbRenfo = 0;
     if (type !== "cardio" && options.renfoFait) {
       base.renfoFait = true;
-      base.conseils.push(`✅ Renforcement déjà fait aujourd'hui (${options.renfoFait.libelle}) : il est retiré du programme, il reste l'endurance et les étirements.`);
+      base.conseils.push(`Renforcement déjà fait aujourd'hui (${options.renfoFait.libelle}) : il est retiré du programme, il reste l'endurance et les étirements.`);
       base.titre = "Endurance + mobilité";
     }
     if (type !== "cardio" && !options.renfoFait) {
@@ -187,7 +187,7 @@
       if (cardioRestant < 10) {
         cardioRestant = 0;
         base.enduranceFaite = true;
-        base.conseils.push(`✅ Endurance du jour couverte par ta séance libre (${fait.libelle}). Le cardio est retiré du programme.`);
+        base.conseils.push(`Endurance du jour couverte par ta séance libre (${fait.libelle}). Le cardio est retiré du programme.`);
         if (type === "cardio") base.titre = "Gainage + mobilité";
         else if (base.renfoFait) base.titre = "Mobilité (séance faite en libre)";
       } else {

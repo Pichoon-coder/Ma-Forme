@@ -71,7 +71,7 @@
     [1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50].forEach((k) => { if (s.depart - k > s.objectif - 0.01) liste.push({ nom: `−${nb(k, k % 1 ? 1 : 0)} kg`, ok: s.perdu >= k }); });
     [5, 10, 15, 20].forEach((pc) => liste.push({ nom: `−${pc} % du poids`, ok: s.pourcent >= pc }));
     [40, 35, 30, 25].forEach((seuil) => { if (s.imcDepart >= seuil) liste.push({ nom: `IMC sous ${seuil}`, ok: s.imc < seuil }); });
-    liste.push({ nom: "Objectif atteint 🏆", ok: s.reste <= 0 });
+    liste.push({ nom: "Objectif atteint", ok: s.reste <= 0 });
     return liste;
   }
 
@@ -241,10 +241,10 @@
       <div class="carte message-jour" id="message-jour">…</div>
 
       <div class="raccourcis">
-        <a href="#poids"><span>+</span>Pesée</a>
-        <a href="#repas"><span>+</span>Repas</a>
-        <a href="#sport"><span>▶</span>Séance</a>
-        <a href="${lienMontre}"><span>↻</span>Montre</a>
+        <a href="#poids"><span>${I("scale", 22)}</span>Pesée</a>
+        <a href="#repas"><span>${I("tools-kitchen-2", 22)}</span>Repas</a>
+        <a href="#sport"><span>${I("player-play", 22)}</span>Séance</a>
+        <a href="${lienMontre}"><span>${I("device-watch", 22)}</span>Montre</a>
       </div>
 
       <a class="carte carte-lien" href="#repas">
@@ -264,10 +264,10 @@
       </div>
       ${rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}
 
-      ${peseeAujourdhui ? `<div class="carte"><h3>⚖️ C'est le jour de la pesée !</h3><a class="bouton" href="#poids">Saisir mon poids</a></div>` : ""}
+      ${peseeAujourdhui ? `<div class="carte"><h3 class="titre-ico">${I("scale")} C'est le jour de la pesée !</h3><a class="bouton" href="#poids">Saisir mon poids</a></div>` : ""}
 
       <div class="carte seance-accueil">
-        ${faite ? `<div style="flex:1"><h3>Séance du jour terminée</h3><div class="vert"><b>✓ Bravo !</b> ${faite.duree_min || "?"} min</div>
+        ${faite ? `<div style="flex:1"><h3>Séance du jour terminée</h3><div class="vert"><b>${I("circle-check", 18)} Bravo !</b> ${faite.duree_min || "?"} min</div>
             ${prochaine ? `<div class="doux">Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)}</div>` : ""}</div>`
         : seance.type === "repos" ? `<div style="flex:1"><h3>Aujourd'hui : récupération</h3>
             <div class="doux">${prochaine ? `Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)} (≈ ${prochaine.s.dureeEstimee} min)` : "Une marche tranquille fait du bien."}</div></div>
@@ -415,7 +415,7 @@
         <td class="${dSem < 0 ? "vert" : dSem > 0 ? "rouge" : ""}">${prec ? signe(dSem) : "—"}</td>
         <td class="${dDep < 0 ? "vert" : dDep > 0 ? "rouge" : ""}">${pt.depart ? "—" : signe(dDep) + `<br><span class="doux">${signe((dDep / s.depart) * 100)} %</span>`}</td>
         <td>${nb(P.imc(pt.poids, p.taille_cm))}</td>
-        <td>${pt.depart ? "" : `<button class="lien" data-suppr="${pt.id}" aria-label="Supprimer">🗑</button>`}</td>
+        <td>${pt.depart ? "" : `<button class="lien" data-suppr="${pt.id}" aria-label="Supprimer">${I("trash", 18)}</button>`}</td>
       </tr>`;
     }).reverse().join("");
 
@@ -453,7 +453,7 @@
         await DB.ajouterPesee(d);
         etat.pesees = await DB.listerPesees();
         const ecart = s.actuel - d.poids;
-        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée 🎉` : ecart < 0 ? "Pesée enregistrée. Une semaine ne fait pas la tendance, on continue 💪" : "Pesée enregistrée.");
+        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée !` : ecart < 0 ? "Pesée enregistrée. Une semaine ne fait pas la tendance, on continue." : "Pesée enregistrée.");
         router();
       } catch (err) { toast("Erreur : " + err.message); }
     };
@@ -569,10 +569,10 @@
     let n = 0;
 
     ecran.innerHTML = `
-      <a class="bouton petit secondaire lien-chrono" href="#chrono">⏱️ Minuteur d'intervalles libre</a>
+      <a class="bouton petit secondaire lien-chrono" href="#chrono">${I("stopwatch", 18)} Minuteur d'intervalles libre</a>
       <div class="segment" style="margin-top:10px">
-        <button data-lieu="maison" class="${etat.lieuSport === "maison" ? "actif" : ""}">🏠 Maison</button>
-        <button data-lieu="salle" class="${etat.lieuSport === "salle" ? "actif" : ""}">🏋️ Salle</button>
+        <button data-lieu="maison" class="${etat.lieuSport === "maison" ? "actif" : ""}">${I("home", 18)} Maison</button>
+        <button data-lieu="salle" class="${etat.lieuSport === "salle" ? "actif" : ""}">${I("barbell", 18)} Salle</button>
       </div>
 
       <div class="ligne" style="margin:12px 0 6px">
@@ -584,7 +584,7 @@
         const jd = new Date(j + "T12:00:00").getDay();
         const fait = etat.seances.some((x) => x.date === j && x.terminee) || activitesDu(j).length > 0;
         return `<div class="jour ${j === auj ? "aujourdhui" : ""} ${j === date ? "choisi" : ""} ${fait ? "fait" : ""}" data-jour="${j}">
-          ${JOURS_COURTS[jd]}<b>${joursSport.includes(jd) ? "💪" : "·"}</b></div>`;
+          ${JOURS_COURTS[jd]}<b>${joursSport.includes(jd) ? I("barbell", 16) : "·"}</b></div>`;
       }).join("")}</div>
       <p class="doux centre">${faitesSemaine.length}/${joursSport.length} séances${libresSemaine.length ? ` + ${libresSemaine.length} libre${libresSemaine.length > 1 ? "s" : ""}` : ""} · ${minutesSemaine} min cette semaine</p>
 
@@ -593,10 +593,10 @@
         <div class="doux">${seance.type === "repos" ? "Jour de récupération" : `≈ ${seance.dureeEstimee} min · niveau ${seance.nomNiveau} · semaine ${seance.semaine}`}</div>
         ${(seance.conseils || []).map((c) => `<div class="info" style="margin:10px 0 0">${esc(c)}</div>`).join("")}
         ${modifiable ? `<div class="ligne" style="margin-top:10px">
-          <button class="bouton petit secondaire" id="changer" type="button">🔄 Changer la séance</button>
-          ${choix.historique.length ? `<button class="bouton petit secondaire" id="annuler" type="button">↩ Revenir en arrière</button>` : ""}
+          <button class="bouton petit secondaire" id="changer" type="button">${I("arrows-shuffle", 18)} Changer la séance</button>
+          ${choix.historique.length ? `<button class="bouton petit secondaire" id="annuler" type="button">${I("arrow-back-up", 18)} Revenir en arrière</button>` : ""}
         </div>` : ""}
-        ${seance.type !== "repos" ? `<button class="bouton" id="guidee">▶ Lancer la séance guidée (chrono)</button>` : ""}
+        ${seance.type !== "repos" ? `<button class="bouton" id="guidee">${I("player-play", 20)} Lancer la séance guidée (chrono)</button>` : ""}
       </div>
 
       ${seance.blocs.map((b) => `
@@ -606,21 +606,20 @@
             <div class="exo ${coches.has(k) ? "coche" : ""}">
               ${seance.type !== "repos" ? `<input type="checkbox" data-k="${k}" ${coches.has(k) ? "checked" : ""}>` : ""}
               <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
-              ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">🔄</button>` : ""}
+              ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">${I("arrows-shuffle", 18)}</button>` : ""}
             </div>`; }).join("")}
-          ${b.note ? `<p class="doux" style="margin-bottom:0">💡 ${esc(b.note)}</p>` : ""}
+          ${b.note ? `<p class="doux" style="margin-bottom:0">${I("bulb", 16)} ${esc(b.note)}</p>` : ""}
         </div>`).join("")}
 
       ${seance.type === "repos" ? "" : enreg?.terminee ? `
-        <div class="carte centre"><p class="vert"><b>✓ Séance validée</b></p>
-        <p class="doux">Ressenti : ${["", "😴 trop facile", "🙂 facile", "😊 bien", "😅 dur", "🥵 trop dur"][enreg.ressenti] || "—"} · ${enreg.duree_min || "?"} min</p>
+        <div class="carte centre"><p class="vert"><b>${I("circle-check", 18)} Séance validée</b></p>
+        <p class="doux">Ressenti : ${["", "trop facile", "facile", "bien", "dur", "trop dur"][enreg.ressenti] || "—"} · ${enreg.duree_min || "?"} min</p>
         <button class="lien" id="refaire">Modifier</button></div>` : date > auj ? "" : `
         <form class="carte" id="f-fin">
           <h3>Terminer la séance</h3>
           <label>Comment c'était ?</label>
-          <div class="ressenti">${["😴", "🙂", "😊", "😅", "🥵"].map((e, i) => `<button type="button" data-r="${i + 1}">${e}</button>`).join("")}</div>
-          <div class="ressenti-legende"><span>Trop facile</span><span>Parfait</span><span>Trop dur</span></div>
-          <label class="puce" style="margin-top:12px"><input type="checkbox" name="douleur"><span>⚠️ J'ai ressenti une douleur articulaire</span></label>
+          <div class="ressenti">${[["zzz", "Trop facile"], ["mood-smile", "Facile"], ["mood-happy", "Bien"], ["mood-nervous", "Dur"], ["mood-sick", "Trop dur"]].map(([ic, t], i) => `<button type="button" data-r="${i + 1}" aria-label="${t}">${I(ic, 26)}<small>${t}</small></button>`).join("")}</div>
+          <label class="puce" style="margin-top:12px"><input type="checkbox" name="douleur"><span>${I("alert-triangle", 18)} J'ai ressenti une douleur articulaire</span></label>
           <div class="ligne">
             <div><label>Durée réelle (min)</label><input type="number" name="duree" value="${etat.dureeChrono?.date === date ? etat.dureeChrono.min : seance.dureeEstimee}" min="1" max="300" inputmode="numeric"></div>
           </div>
@@ -629,10 +628,10 @@
         </form>`}
 
       ${date <= auj ? `<div class="carte">
-        <div class="ligne"><h3 style="margin:0">➕ Séance libre</h3>${p.cle_sante ? `<a class="bouton petit secondaire" style="flex:none" href="${LIEN_SYNCHRO}">⌚ Synchroniser</a>` : ""}</div>
+        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${p.cle_sante ? `<a class="bouton petit secondaire" style="flex:none" href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
-        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + (activitesRetenuesDu(date).some((x) => x.type === "montre") ? "retenue (séance du programme déduite)" : "non retenue : tes saisies sont plus complètes") : ""}</div></div>
-          <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
+        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + (activitesRetenuesDu(date).some((x) => x.type === "montre") ? "en plus de la séance et des séances libres" : "non retenue : tes saisies sont plus complètes") : ""}</div></div>
+          <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
         ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b>.</p>` : `
         <form id="f-libre" style="margin-top:8px">
           <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
@@ -664,7 +663,7 @@
         await DB.ajouterActivite({ date, type: act.id, nom: act.nom, minutes: Number(fd.get("min")) || 30, met: act.met });
         await rafraichirActivites();
         const cf = cardioFait(date);
-        toast(cf ? `Séance libre ajoutée 💪 (${cf.minutes} min d'endurance comptées)` : "Activité ajoutée ✓", 4000);
+        toast(cf ? `Séance libre ajoutée (${cf.minutes} min d'endurance comptées)` : "Activité ajoutée", 4000);
         router();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     });
@@ -693,7 +692,7 @@
       $$("[data-r]").forEach((b) => (b.onclick = () => { ressenti = Number(b.dataset.r); $$("[data-r]").forEach((x) => x.classList.toggle("actif", x === b)); }));
       f.onsubmit = async (e) => {
         e.preventDefault();
-        if (!ressenti) return toast("Choisis ton ressenti 🙂");
+        if (!ressenti) return toast("Choisis ton ressenti");
         const fd = new FormData(f);
         const { id, user_id, ...base } = enreg || {};
         await DB.enregistrerSeance({ ...base, date, lieu: etat.lieuSport, type: seance.type, contenu: seance, terminee: true, ressenti, douleur: !!fd.get("douleur"), duree_min: Number(fd.get("duree")) || null, note: fd.get("note") || null });
@@ -713,10 +712,10 @@
       const nouveau = { ...p, palier: (p.palier || 0) + delta, palier_maj: date };
       if (P.niveauEffectif(nouveau) !== avant) {
         etat.profil = await DB.enregistrerProfil({ palier: nouveau.palier, palier_maj: date });
-        return toast(delta > 0 ? `🚀 Tu progresses ! Passage au niveau « ${P.NOMS_NIVEAU[avant + 1]} ».` : `On lève le pied : niveau « ${P.NOMS_NIVEAU[avant - 1]} » pour récupérer.`, 4500);
+        return toast(delta > 0 ? `Tu progresses ! Passage au niveau « ${P.NOMS_NIVEAU[avant + 1]} ».` : `On lève le pied : niveau « ${P.NOMS_NIVEAU[avant - 1]} » pour récupérer.`, 4500);
       }
     }
-    toast(douleur ? "Séance enregistrée. Si la douleur persiste, parles-en à un médecin ou kiné." : "Séance enregistrée, bravo ! 💪");
+    toast(douleur ? "Séance enregistrée. Si la douleur persiste, parles-en à un médecin ou kiné." : "Séance enregistrée, bravo !");
   }
 
   // ================================================================
@@ -728,17 +727,17 @@
 
   // Menu du profil : une page par thème
   const SECTIONS_PROFIL = [
-    { id: "infos", icone: "👤", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
-    { id: "poids", icone: "⚖️", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
-    { id: "programme", icone: "💪", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
-    { id: "calories", icone: "🍽️", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
-    { id: "montre", icone: "⌚", titre: "Montre & app Santé", resume: (p) => {
+    { id: "infos", icone: "user", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
+    { id: "poids", icone: "scale", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
+    { id: "programme", icone: "barbell", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
+    { id: "calories", icone: "tools-kitchen-2", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
+    { id: "montre", icone: "device-watch", titre: "Montre & app Santé", resume: (p) => {
       if (!p.cle_sante) return "Non configurée";
       const der = (etat.sante || []).slice(-1)[0];
       return der ? `Dernière synchro : ${dateFr(der.date, { day: "numeric", month: "short" })}` : "Clé créée · en attente de la 1re synchro";
     } },
-    { id: "rappels", icone: "🔔", titre: "Rappels & notifications", resume: (p) => [p.rappel_sport && "sport", p.rappel_pesee && "pesée", (p.rappel_pdj || p.rappel_dej || p.rappel_din) && "repas"].filter(Boolean).join(", ") || "Aucun rappel actif" },
-    { id: "compte", icone: "🔐", titre: "Mon compte", resume: () => etat.user.email },
+    { id: "rappels", icone: "bell", titre: "Rappels & notifications", resume: (p) => [p.rappel_sport && "sport", p.rappel_pesee && "pesée", (p.rappel_pdj || p.rappel_dej || p.rappel_din) && "repas"].filter(Boolean).join(", ") || "Aucun rappel actif" },
+    { id: "compte", icone: "lock", titre: "Mon compte", resume: () => etat.user.email },
   ];
 
   function menuProfil() {
@@ -750,7 +749,7 @@
       </div>
       <nav class="menu-profil">${SECTIONS_PROFIL.map((sct) => `
         <a href="#profil-${sct.id}" class="menu-ligne">
-          <span class="menu-icone" aria-hidden="true">${sct.icone}</span>
+          <span class="menu-icone" aria-hidden="true">${I(sct.icone, 22)}</span>
           <span style="flex:1"><b>${sct.titre}</b><br><span class="doux">${esc(sct.resume(p))}</span></span>
           <span aria-hidden="true" class="doux">›</span>
         </a>`).join("")}
@@ -780,7 +779,7 @@
 
     const formulaire = `
       ${voir("infos") ? `<div class="carte">
-        <h3>👤 Moi</h3>
+        <h3 class="titre-ico">${I("user")} Moi</h3>
         <label>Prénom</label><input name="prenom" value="${esc(p.prenom)}" required>
         <div class="ligne">
           <div><label>Sexe</label><select name="sexe"><option value="homme" ${p.sexe === "homme" ? "selected" : ""}>Homme</option><option value="femme" ${p.sexe === "femme" ? "selected" : ""}>Femme</option></select></div>
@@ -790,7 +789,7 @@
       </div>` : ""}
 
       ${voir("poids") ? `<div class="carte">
-        <h3>⚖️ Poids</h3>
+        <h3 class="titre-ico">${I("scale")} Poids</h3>
         <div class="ligne">
           <div><label>Poids au départ (kg)</label><input type="number" name="poids_depart" step="0.1" value="${p.poids_depart || ""}" inputmode="decimal" required></div>
           <div><label>Date de départ</label><input type="date" name="date_depart" value="${p.date_depart || aujourdhui()}" max="${aujourdhui()}" required></div>
@@ -803,26 +802,26 @@
       </div>` : ""}
 
       ${voir("programme") ? `<div class="carte">
-        <h3>🏃 Condition physique</h3>
+        <h3 class="titre-ico">${I("run")} Condition physique</h3>
         <label>Niveau actuel</label>
         <select name="niveau">${Object.entries(NIVEAUX).map(([v, l]) => `<option value="${v}" ${p.niveau === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         <label>Zones sensibles / douleurs (le programme les ménage)</label>
         ${puces("limitations", Object.entries(LIMITATIONS), p.limitations)}
       </div>
       <div class="carte">
-        <h3>📅 Organisation</h3>
+        <h3 class="titre-ico">${I("calendar")} Organisation</h3>
         <label>Lieu habituel</label>
-        ${puces("lieu", [["maison", "🏠 Maison"], ["salle", "🏋️ Salle"]], p.lieu, "radio")}
+        ${puces("lieu", [["maison", "Maison"], ["salle", "Salle"]], p.lieu, "radio")}
         <label>Jours de sport</label>
         ${puces("jours_sport", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jours_sport)}
         <label>Durée maximale d'une séance</label>
         ${puces("duree_seance", [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75 min"]], p.duree_seance, "radio")}
       </div>
-      <div class="carte"><h3>🏠 Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
-      <div class="carte"><h3>🏋️ Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>` : ""}
+      <div class="carte"><h3 class="titre-ico">${I("home")} Matériel à la maison</h3>${matos("maison", p.materiel_maison)}</div>
+      <div class="carte"><h3 class="titre-ico">${I("barbell")} Matériel en salle</h3>${matos("salle", p.materiel_salle)}</div>` : ""}
 
       ${voir("calories") && !premiere ? (avecCalories ? `<div class="carte">
-        <h3>🍽️ Calories</h3>
+        <h3 class="titre-ico">${I("tools-kitchen-2")} Calories</h3>
         <label>Ta journée, hors sport</label>
         <select name="activite_quotidienne">${Object.entries(window.Calories.R.activites).map(([v, o]) => `<option value="${v}" ${(p.activite_quotidienne || "assis") === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
         ${"rythme_perte" in p || DB.modeDemo ? `<label>Rythme de perte visé</label>
@@ -837,7 +836,7 @@
       </div>` : `<div class="alerte">Le suivi des calories demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b> dans Supabase.</div>`) : ""}
 
       ${voir("rappels") && !premiere ? (avecRappels ? `<div class="carte">
-        <h3>💪 Sport</h3>
+        <h3 class="titre-ico">${I("barbell")} Sport</h3>
         <label class="puce"><input type="checkbox" name="rappel_sport" ${p.rappel_sport ? "checked" : ""}><span>Me rappeler ma séance (jours de sport)</span></label><input type="hidden" name="_bool" value="rappel_sport">
         <div class="ligne">
           <div><label>En semaine à</label><input type="time" name="rappel_sport_semaine" value="${p.rappel_sport_semaine || "17:15"}"></div>
@@ -845,15 +844,15 @@
         </div>
       </div>
       <div class="carte">
-        <h3>⚖️ Pesée</h3>
+        <h3 class="titre-ico">${I("scale")} Pesée</h3>
         ${rappel("rappel_pesee", "Le jour de pesée", "rappel_pesee_heure", "08:00")}
       </div>
       <div class="carte">
-        <h3>🍽️ Repas</h3>
+        <h3 class="titre-ico">${I("tools-kitchen-2")} Repas</h3>
         ${avecRappelsRepas ? `
-          ${rappel("rappel_pdj", "☕ Petit-déjeuner", "rappel_pdj_heure", "08:30")}
-          ${rappel("rappel_dej", "🍽️ Déjeuner", "rappel_dej_heure", "13:00")}
-          ${rappel("rappel_din", "🌙 Dîner", "rappel_din_heure", "20:00")}
+          ${rappel("rappel_pdj", "Petit-déjeuner", "rappel_pdj_heure", "08:30")}
+          ${rappel("rappel_dej", "Déjeuner", "rappel_dej_heure", "13:00")}
+          ${rappel("rappel_din", "Dîner", "rappel_din_heure", "20:00")}
           <p class="doux" style="margin-bottom:0">Le rappel n'est envoyé que si le repas n'est pas encore noté.</p>`
           : `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-4.sql</b>.</p>`}
       </div>
@@ -862,10 +861,10 @@
     if (section === "montre") return pageMontre(p, sct);
     const aFormulaire = section !== "compte";
     ecran.innerHTML = `
-      ${premiere ? `<h2>Bienvenue ! 👋</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>`
-        : `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div><h2>${sct.icone} ${sct.titre}</h2>`}
+      ${premiere ? `<h2>Bienvenue !</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>`
+        : `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div><h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>`}
       ${aFormulaire ? `<form id="f-profil">${formulaire}<button class="bouton">${premiere ? "C'est parti !" : "Enregistrer"}</button></form>` : ""}
-      ${voir("rappels") && !premiere ? `<h2>📱 Notifications sur cet appareil</h2><div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>` : ""}
+      ${voir("rappels") && !premiere ? `<h2 class="titre-ico">${I("device-mobile", 24)} Notifications sur cet appareil</h2><div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>` : ""}
       ${premiere ? `<button class="lien" id="deco">Se déconnecter</button>` : ""}
       ${section === "compte" ? `
         <div class="carte">
@@ -873,13 +872,13 @@
           <div class="doux">Niveau du programme : <b>${P.NOMS_NIVEAU[P.niveauEffectif(p)]}</b> (s'ajuste à ton ressenti)</div>
         </div>
         <div class="carte">
-          <h3>🔑 Mot de passe</h3>
+          <h3 class="titre-ico">${I("key")} Mot de passe</h3>
           <label>Nouveau mot de passe</label><input type="password" id="nv-mdp" minlength="6" autocomplete="new-password">
           <label class="voir-mdp"><input type="checkbox" class="afficher-mdp"> Afficher le mot de passe</label>
           <button class="bouton secondaire" id="chg-mdp">Changer le mot de passe</button>
         </div>
         <div class="carte">
-          <h3>📤 Mes données</h3>
+          <h3 class="titre-ico">${I("download")} Mes données</h3>
           <button class="bouton secondaire" id="export">Exporter mes pesées (CSV)</button>
         </div>
         <div class="carte"><button class="bouton danger" id="deco">Se déconnecter</button></div>` : ""}`;
@@ -937,7 +936,7 @@
         const actuel = Number(f.get("poids_actuel"));
         if (premiere && actuel && d.date_depart !== aujourdhui()) await DB.ajouterPesee({ date: aujourdhui(), poids: actuel });
         await chargerDonnees();
-        toast(premiere ? "Profil créé, c'est parti ! 🚀" : "Enregistré ✓");
+        toast(premiere ? "Profil créé, c'est parti !" : "Enregistré");
         location.hash = premiere ? "#accueil" : "#profil"; router();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
@@ -945,7 +944,7 @@
     $("#chg-mdp") && ($("#chg-mdp").onclick = async () => {
       const v = $("#nv-mdp").value;
       if (v.length < 6) return toast("6 caractères minimum.");
-      try { await DB.changerMotDePasse(v); $("#nv-mdp").value = ""; toast("Mot de passe modifié ✓"); } catch (err) { toast(err.message); }
+      try { await DB.changerMotDePasse(v); $("#nv-mdp").value = ""; toast("Mot de passe modifié"); } catch (err) { toast(err.message); }
     });
     $("#export") && ($("#export").onclick = () => {
       const csv = "date;poids;tour_taille\n" + points().map((x) => `${x.date};${String(x.poids).replace(".", ",")};${x.tour_taille ?? ""}`).join("\n");
@@ -968,10 +967,10 @@
 
   function interrupteursSon() {
     return `<div class="ligne ch-options">
-      <label class="puce"><input type="checkbox" id="opt-son" ${CH.Sons.actif ? "checked" : ""}><span>🔔 Bips</span></label>
-      <label class="puce"><input type="checkbox" id="opt-voix" ${CH.Sons.voix ? "checked" : ""}><span>🗣️ Voix</span></label>
-      <label class="puce"><input type="checkbox" id="opt-ecran" ${CH.Sons.ecran ? "checked" : ""}><span>☀️ Écran allumé</span></label>
-      <button type="button" class="puce-btn" id="opt-test">🔊 Tester</button>
+      <label class="puce"><input type="checkbox" id="opt-son" ${CH.Sons.actif ? "checked" : ""}><span>${I("bell", 18)} Bips</span></label>
+      <label class="puce"><input type="checkbox" id="opt-voix" ${CH.Sons.voix ? "checked" : ""}><span>${I("message-2", 18)} Voix</span></label>
+      <label class="puce"><input type="checkbox" id="opt-ecran" ${CH.Sons.ecran ? "checked" : ""}><span>${I("sun", 18)} Écran allumé</span></label>
+      <button type="button" class="puce-btn" id="opt-test">${I("volume", 18)} Tester</button>
     </div>`;
   }
   function brancherInterrupteurs() {
@@ -987,16 +986,16 @@
     if (!m || !etat.user || pageCourante() === m.infos.route) { barre.hidden = true; return; }
     barre.hidden = false;
     barre.className = "mini-chrono phase-" + (m.etape.actif ? "travail" : m.etape.phase);
-    barre.innerHTML = `<span>⏱️ ${m.enPause ? "⏸ " : ""}<b>${esc(m.etape.nom)}</b></span><span class="mc-temps">${CH.format(m.restantEtape)}</span><span>›</span>`;
+    barre.innerHTML = `<span>${I(m.enPause ? "player-pause" : "stopwatch", 18)} <b>${esc(m.etape.nom)}</b></span><span class="mc-temps">${CH.format(m.restantEtape)}</span><span>›</span>`;
   };
   document.getElementById("mini-chrono").onclick = () => { if (CH.actif) location.hash = "#" + CH.actif.infos.route; };
 
   CH.surFin = (m, total) => {
     const minutes = Math.max(1, Math.round(total / 60));
     if (m.infos.route === "guidee") etat.dureeChrono = { date: m.infos.date, min: minutes };
-    if (pageCourante() !== m.infos.route) return toast(`🎉 ${m.infos.titre} terminée (${minutes} min) !`, 5000);
+    if (pageCourante() !== m.infos.route) return toast(`${m.infos.titre} terminée (${minutes} min) !`, 5000);
     ecran.innerHTML = `<div class="carte centre" style="margin-top:30px">
-      <div style="font-size:3.5rem">🎉</div><h2>${esc(m.infos.titre)} terminée !</h2>
+      <div class="fin-ico">${I("trophy", 56)}</div><h2>${esc(m.infos.titre)} terminée !</h2>
       <p class="doux">${minutes} min d'effort. Bravo !</p>
       ${m.infos.route === "guidee" ? `<button class="bouton" id="fin-ok">Valider et donner mon ressenti</button>` : ""}
       <button class="bouton secondaire" id="fin-retour">${m.infos.route === "guidee" ? "Retour au programme" : "Nouveau chrono"}</button></div>`;
@@ -1028,13 +1027,13 @@
           <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" class="ch-fond" fill="none"/><circle cx="140" cy="140" r="${R}" class="ch-progres" id="ch-arc" fill="none" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg>
           <div class="ch-temps" id="ch-temps">0:00</div>
         </div>
-        <button class="bouton ch-fait" id="ch-fait" hidden>✓ Fait, exercice suivant</button>
+        <button class="bouton ch-fait" id="ch-fait" hidden>${I("check", 20)} Fait, exercice suivant</button>
         <div class="ch-consigne" id="ch-consigne"></div>
         <div class="ch-suivant" id="ch-suivant"></div>
         <div class="ch-boutons">
-          <button id="ch-prec" aria-label="Précédent">⏮</button>
-          <button id="ch-play" class="ch-play" aria-label="Lecture / pause">▶</button>
-          <button id="ch-suiv" aria-label="Suivant">⏭</button>
+          <button id="ch-prec" aria-label="Précédent">${I("player-skip-back", 26)}</button>
+          <button id="ch-play" class="ch-play" aria-label="Lecture / pause">${I("player-play", 30)}</button>
+          <button id="ch-suiv" aria-label="Suivant">${I("player-skip-forward", 26)}</button>
         </div>
         <div class="ch-global"><div class="ch-barre"><div id="ch-barre"></div></div>
           <div class="ligne doux"><span id="ch-ecoule"></span><span id="ch-restant" style="text-align:right"></span></div></div>
@@ -1051,15 +1050,15 @@
       el("ch").className = "chrono phase-" + (e.actif ? "travail" : e.phase) + (m.enPause ? " en-pause" : "");
       el("ch-bloc").textContent = e.bloc || "";
       el("ch-info").textContent = e.info || "";
-      el("ch-phase").textContent = m.enPause ? (m.repris ? "APPUIE SUR ▶ POUR REPRENDRE" : "EN PAUSE") : PHASES[e.phase];
+      el("ch-phase").textContent = m.enPause ? (m.repris ? "APPUIE SUR LECTURE POUR REPRENDRE" : "EN PAUSE") : PHASES[e.phase];
       if (!m.enPause) m.repris = false;
       el("ch-nom").textContent = e.nom;
       el("ch-detail").textContent = e.detail || "";
       el("ch-temps").textContent = CH.format(reste);
       el("ch-arc").setAttribute("stroke-dashoffset", String(CIRC * (1 - reste / e.duree)));
       el("ch-consigne").textContent = e.consigne || "";
-      el("ch-suivant").innerHTML = n ? `Ensuite : <b>${esc(n.nom)}</b>${n.phase === "travail" && n.detail && n.reps ? " · " + esc(n.detail) : ""}` : "Dernière étape 💪";
-      el("ch-play").textContent = m.enPause ? "▶" : "⏸";
+      el("ch-suivant").innerHTML = n ? `Ensuite : <b>${esc(n.nom)}</b>${n.phase === "travail" && n.detail && n.reps ? " · " + esc(n.detail) : ""}` : "Dernière étape";
+      el("ch-play").innerHTML = I(m.enPause ? "player-play" : "player-pause", 30);
       el("ch-fait").hidden = !(e.phase === "travail" && e.reps && !m.enPause);
       const tot = m.dureeTotale, fait = m.tempsTotal;
       el("ch-barre").style.width = (fait / tot) * 100 + "%";
@@ -1086,7 +1085,7 @@
 
     const rendre = () => {
       ecran.innerHTML = `
-        <h2>▶ Séance guidée</h2>
+        <h2 class="titre-ico">${I("player-play", 24)} Séance guidée</h2>
         <div class="carte">
           <h3>${esc(seance.titre)}</h3>
           <div class="doux">${dateFr(seance.date, { weekday: "long", day: "numeric", month: "long" })} · ${seance.lieu === "salle" ? "en salle" : "à la maison"}</div>
@@ -1101,7 +1100,7 @@
         <div class="carte">${interrupteursSon()}
           <p class="doux" style="margin-bottom:0">Les bips sonnent même écran verrouillé et en mode silencieux (comme une musique) : tu peux verrouiller le téléphone pour économiser la batterie. La voix, elle, ne parle que quand l'écran est allumé. Pour les exercices en répétitions, appuie sur « Fait » dès que tu as fini.</p>
         </div>
-        <button class="bouton" id="go">▶ Démarrer</button>
+        <button class="bouton" id="go">${I("player-play", 20)} Démarrer</button>
         <button class="bouton secondaire" id="retour">Retour au programme</button>`;
       brancherInterrupteurs();
       $$("[data-plus]").forEach((b) => (b.onclick = () => { tours[b.dataset.plus] = Math.min(6, tours[b.dataset.plus] + 1); rendre(); }));
@@ -1131,20 +1130,20 @@
     const sauver = () => localStorage.setItem("chrono_libre", JSON.stringify(r));
     const rendre = () => {
       ecran.innerHTML = `
-        <h2>⏱️ Minuteur d'intervalles</h2>
+        <h2 class="titre-ico">${I("stopwatch", 24)} Minuteur d'intervalles</h2>
         <div class="carte">
           <label>Modèles rapides</label>
           <div class="puces">${PRESETS.map((p, i) => `<button type="button" class="badge" data-preset="${i}">${p.nom}</button>`).join("")}</div>
         </div>
         <div class="carte">
-          ${champ("travail", "💪 Effort", 5, 600, 5)}
-          ${champ("repos", "😮‍💨 Récupération", 0, 600, 5)}
-          ${champ("tours", "🔁 Nombre de tours", 1, 50, 1)}
+          ${champ("travail", "Effort", 5, 600, 5)}
+          ${champ("repos", "Récupération", 0, 600, 5)}
+          ${champ("tours", "Nombre de tours", 1, 50, 1)}
           <label>Nom de l'exercice (facultatif, annoncé à voix haute)</label>
           <input id="nom-exo" value="${esc(r.nom)}" placeholder="Ex : Vélo, Gainage…">
         </div>
         <div class="carte centre"><div class="grand">${CH.format(total())}</div><div class="doux">durée totale</div>${interrupteursSon()}</div>
-        <button class="bouton" id="go">▶ Démarrer</button>`;
+        <button class="bouton" id="go">${I("player-play", 20)} Démarrer</button>`;
       brancherInterrupteurs();
       $$("[data-cle]").forEach((b) => (b.onclick = () => {
         const k = b.dataset.cle;
@@ -1199,8 +1198,8 @@
     const date = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 
     ecrire(`
-      <p style="margin-top:0">${abo && autorise ? "✅ Notifications activées sur cet appareil." : Notification.permission === "denied" ? "🚫 Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Bascule." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
-      ${abo && autorise ? "" : `<button class="bouton" id="notif-on" type="button">🔔 Activer les notifications</button>`}
+      <p style="margin-top:0">${abo && autorise ? I("circle-check", 18) + " Notifications activées sur cet appareil." : Notification.permission === "denied" ? I("ban", 18) + " Notifications refusées. Réautorise-les dans Réglages iPhone → Notifications → Bascule." : "Les rappels ne sont pas encore activés sur cet appareil."}</p>
+      ${abo && autorise ? "" : `<button class="bouton" id="notif-on" type="button">${I("bell", 18)} Activer les notifications</button>`}
       <button class="bouton secondaire" id="notif-test" type="button" ${abo ? "" : "hidden"}>Envoyer une notification de test</button>
       <h3 style="margin:16px 0 4px">Appareils abonnés (${liste.length})</h3>
       ${liste.length ? liste.map((a) => `
@@ -1227,14 +1226,14 @@
         const sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64VersOctets(cle) });
         localStorage.setItem("cle_push", cle);
         await DB.enregistrerAbonnement(sub.toJSON(), nomAppareil() + " · " + new Date().toLocaleDateString("fr-FR"));
-        toast("Notifications activées ✓");
+        toast("Notifications activées");
         blocNotifications();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
     document.getElementById("notif-test").onclick = async () => {
       try {
         const r = await DB.notificationTest();
-        toast(r?.appareils ? `Notification envoyée à ${r.appareils} appareil(s) 📨` : "Échec : " + (r?.erreur || (r?.erreurs || []).join(" / ") || "aucun appareil abonné"), 8000);
+        toast(r?.appareils ? `Notification envoyée à ${r.appareils} appareil(s)` : "Échec : " + (r?.erreur || (r?.erreurs || []).join(" / ") || "aucun appareil abonné"), 8000);
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
     bloc.querySelectorAll("[data-retirer]").forEach((b) => (b.onclick = async () => {
@@ -1244,7 +1243,7 @@
       try {
         await DB.supprimerAbonnement(a.id);
         if (cetAppareil) await abo.unsubscribe().catch(() => {});
-        toast("Appareil retiré ✓");
+        toast("Appareil retiré");
         blocNotifications();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     }));
@@ -1269,7 +1268,7 @@
     const derniers = (etat.sante || []).slice(-7).reverse();
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div>
-      <h2>${sct.icone} ${sct.titre}</h2>
+      <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
       ${!dispo ? `<div class="alerte">Demande la mise à jour SQL <b>mise-a-jour-5-sante.sql</b> dans Supabase.</div>` : `
       <div class="carte">
         <p style="margin-top:0">Ton Apple Watch (ou toute montre qui écrit dans l'app Santé) envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone.</p>
@@ -1278,18 +1277,18 @@
           <div class="ligne"><input id="cle" readonly value="${esc(p.cle_sante)}"><button class="bouton petit" type="button" data-copier="cle" style="flex:none">Copier</button></div>
           <label>Adresse d'envoi</label>
           <div class="ligne"><input id="url-sante" readonly value="${esc(url)}"><button class="bouton petit" type="button" data-copier="url-sante" style="flex:none">Copier</button></div>
-          <a class="bouton" href="${LIEN_SYNCHRO}">⌚ Lancer la synchronisation</a>
+          <a class="bouton" href="${LIEN_SYNCHRO}">${I("refresh", 18)} Lancer la synchronisation</a>
           <button class="lien" id="nouvelle-cle" type="button">Créer une nouvelle clé (l'ancienne ne marchera plus)</button>`
-        : `<button class="bouton" id="creer-cle" type="button">🔑 Créer ma clé personnelle</button>`}
+        : `<button class="bouton" id="creer-cle" type="button">${I("key", 18)} Créer ma clé personnelle</button>`}
       </div>
       ${p.cle_sante ? `<div class="carte">
-        <h3>📥 Dernières données reçues</h3>
+        <h3 class="titre-ico">${I("inbox")} Dernières données reçues</h3>
         ${derniers.length ? `<div class="tableau"><table><thead><tr><th>Jour</th><th>Pas</th><th>Exercice</th><th>Actives</th></tr></thead><tbody>
           ${derniers.map((d) => `<tr><td>${dateFr(d.date, { weekday: "short", day: "numeric", month: "short" })}</td><td>${(d.pas ?? 0).toLocaleString("fr-FR")}</td><td>${d.minutes_exercice ?? 0} min</td><td>${d.kcal_actives ?? 0} kcal</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="doux">Rien reçu pour l'instant. Crée le raccourci (guide ci-dessous) puis lance-le une fois.</p>`}
       </div>
       <div class="carte">
-        <h3>🛠️ Créer le raccourci « ${NOM_RACCOURCI} »</h3>
+        <h3 class="titre-ico">${I("tool")} Créer le raccourci « ${NOM_RACCOURCI} »</h3>
         <ol class="guide">
           <li>App <b>Raccourcis</b> › <b>+</b> › renomme-le exactement <b>${NOM_RACCOURCI}</b>.</li>
           <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtre <b>Date de début</b> › <b>est aujourd'hui</b>. Puis <b>Calculer des statistiques</b> › <b>Somme</b>.</li>
@@ -1300,13 +1299,13 @@
           <li>Optionnel : <b>Afficher la notification</b> avec le <b>Contenu de l'URL</b> pour voir la confirmation.</li>
           <li>Lance-le une fois et autorise l'accès à Santé.</li>
         </ol>
-        <h3>⏰ Le rendre automatique</h3>
+        <h3 class="titre-ico">${I("alarm")} Le rendre automatique</h3>
         <p class="doux" style="margin-top:0">Raccourcis › <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> (par exemple 13 h, 19 h et 22 h) › <b>Exécuter immédiatement</b> › choisis ${NOM_RACCOURCI}. Chaque envoi remplace celui du même jour. L'iPhone doit être déverrouillé pour lire Santé : si un envoi échoue, le suivant rattrapera.</p>
       </div>` : ""}
       <div class="info">Pour éviter de compter deux fois : ta séance validée et tes séances libres sont comptées, et la montre n'ajoute que les minutes mesurées en plus.</div>`}`;
     const cle = () => { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_"); };
     const creer = async () => {
-      try { etat.profil = await DB.enregistrerProfil({ cle_sante: cle() }); toast("Clé créée ✓"); pageMontre(etat.profil, sct); }
+      try { etat.profil = await DB.enregistrerProfil({ cle_sante: cle() }); toast("Clé créée"); pageMontre(etat.profil, sct); }
       catch (err) { toast("Erreur : " + err.message, 5000); }
     };
     $("#creer-cle") && ($("#creer-cle").onclick = creer);
@@ -1314,7 +1313,7 @@
     $$("[data-copier]").forEach((b) => (b.onclick = async () => {
       const champ = document.getElementById(b.dataset.copier);
       try { await navigator.clipboard.writeText(champ.value); } catch (e) { champ.select(); document.execCommand("copy"); }
-      toast("Copié ✓");
+      toast("Copié");
     }));
   }
 

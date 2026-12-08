@@ -8,10 +8,10 @@
   const A = () => window.AppAPI;
   const K = () => window.Calories;
   const REPAS = [
-    { id: "petit_dej", nom: "Petit-déjeuner", icone: "☕" },
-    { id: "dejeuner", nom: "Déjeuner", icone: "🍽️" },
-    { id: "diner", nom: "Dîner", icone: "🌙" },
-    { id: "collation", nom: "Collations", icone: "🍎" },
+    { id: "petit_dej", nom: "Petit-déjeuner", icone: "coffee" },
+    { id: "dejeuner", nom: "Déjeuner", icone: "tools-kitchen-2" },
+    { id: "diner", nom: "Dîner", icone: "moon" },
+    { id: "collation", nom: "Collations", icone: "apple" },
   ];
   const OFF = "https://world.openfoodfacts.org";
   const CHAMPS_OFF = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size";
@@ -188,27 +188,27 @@
         const reduit = liste.length > 0 && replies().has(r.id);
         return `<div class="carte repas-carte ${reduit ? "reduit" : ""}">
           ${liste.length ? `<button class="repas-entete" data-plier="${r.id}" aria-expanded="${!reduit}">
-              <h3 style="margin:0">${r.icone} ${r.nom}</h3>
+              <h3 style="margin:0" class="titre-ico">${I(r.icone)} ${r.nom}</h3>
               <span class="doux">${reduit ? `${liste.length} aliment${liste.length > 1 ? "s" : ""} · ` : ""}${kcalFmt(tot)} kcal</span>
               <span class="chevron" aria-hidden="true">${reduit ? "▸" : "▾"}</span></button>`
-          : `<div class="ligne"><h3 style="margin:0">${r.icone} ${r.nom}</h3></div>`}
+          : `<div class="ligne"><h3 style="margin:0" class="titre-ico">${I(r.icone)} ${r.nom}</h3></div>`}
           ${reduit ? "" : liste.map((e) => `<div class="entree">
               <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? kcalFmt(e.quantite_g) + " g · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
-              <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">✕</button>
+              <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">${I("x", 18)}</button>
             </div>`).join("")}
           ${reduit ? "" : `<button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>`}
         </div>`;
       }).join("")}
 
       <div class="carte">
-        <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
+        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("flame")} Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
         ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
-        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" ? " en plus (séance et séances libres déduites)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
-            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
-        ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (déjà couvert)</div></div>
-            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
-        ${d.sante ? `<p class="doux" style="margin:8px 0 0">⌚ Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
-        ${A().etat.profil.cle_sante ? `<a class="bouton petit secondaire" href="${A().LIEN_SYNCHRO}" style="margin-top:8px">⌚ Synchroniser ma montre</a>` : ""}
+        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" ? " en plus (séance et séances libres déduites)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
+            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
+        ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (déjà couvert)</div></div>
+            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
+        ${d.sante ? `<p class="doux" style="margin:8px 0 0">${I("device-watch", 16)} Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
+        ${A().etat.profil.cle_sante ? `<a class="bouton petit secondaire" href="${A().LIEN_SYNCHRO}" style="margin-top:8px">${I("refresh", 18)} Synchroniser ma montre</a>` : ""}
         <form id="f-act" style="margin-top:10px">
           <label>Ajouter une activité</label>
           <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
@@ -242,7 +242,7 @@
       const f = new FormData(e.target), act = K().ACTIVITES_LIBRES.find((a) => a.id === f.get("act"));
       await A().DB.ajouterActivite({ date, type: act.id, nom: act.nom, minutes: Number(f.get("min")) || 30, met: act.met });
       await A().rafraichirActivites();
-      A().toast("Activité ajoutée 🔥"); afficher();
+      A().toast("Activité ajoutée"); afficher();
     };
   }
 
@@ -256,11 +256,11 @@
     window.scrollTo(0, 0);
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button>
-        <select id="repas-choix" aria-label="Repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select></div>
+        <select id="repas-choix" aria-label="Repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.nom}</option>`).join("")}</select></div>
       <input id="q" type="search" placeholder="Rechercher un aliment (ex : pomme, riz cuit…)" autocomplete="off" enterkeyhint="search">
       <div class="ligne" style="margin:10px 0">
-        <button class="bouton petit" id="btn-scan" style="flex:1">📷 Scanner un code-barres</button>
-        <button class="bouton petit secondaire" id="btn-rapide" style="flex:1">⚡ Calories rapides</button>
+        <button class="bouton petit" id="btn-scan" style="flex:1">${I("barcode", 18)} Scanner un code-barres</button>
+        <button class="bouton petit secondaire" id="btn-rapide" style="flex:1">${I("bolt", 18)} Calories rapides</button>
       </div>
       <div id="zone-scan"></div>
       <div id="resultats"><p class="doux centre">Chargement de la table des aliments…</p></div>`;
@@ -279,7 +279,7 @@
     const estFavori = (cle) => favoris.some((f) => f.cle === cle);
 
     const ligne = (a, i) => `<button class="resultat" data-i="${i}">
-        <span style="flex:1;text-align:left">${esc(a.nom)}${estFavori(a.cle) ? " ⭐" : ""}<br><span class="doux">${a.rapideKcal != null ? kcalFmt(a.rapideKcal) + " kcal" : kcalFmt(a.kcal100) + " kcal / 100 g"}${a.source === "off" ? " · produit du commerce" : ""}</span></span>
+        <span style="flex:1;text-align:left">${esc(a.nom)}${estFavori(a.cle) ? " " + I("star-plein", 14, "etoile") : ""}<br><span class="doux">${a.rapideKcal != null ? kcalFmt(a.rapideKcal) + " kcal" : kcalFmt(a.kcal100) + " kcal / 100 g"}${a.source === "off" ? " · produit du commerce" : ""}</span></span>
         <span aria-hidden="true">›</span></button>`;
     let liste = [];
     const montrer = (items, vide, extra = "") => {
@@ -292,15 +292,15 @@
         try {
           const r = await chercherOFF($("#q").value.trim());
           montrer(r, "Aucun produit trouvé dans Open Food Facts.", `<p class="doux centre" style="font-size:.75rem">Produits du commerce : Open Food Facts (ODbL)</p>`);
-        } catch (e) { off.disabled = false; off.textContent = "🔎 Réessayer dans les produits du commerce"; A().toast(e.message, 5000); }
+        } catch (e) { off.disabled = false; off.innerHTML = I("search", 18) + " Réessayer dans les produits du commerce"; A().toast(e.message, 5000); }
       };
     };
     const vueOnglets = () => {
       const onglets = `<div class="segment" style="margin-bottom:10px">
-        <button data-onglet-l="recents" class="${onglet === "recents" ? "actif" : ""}">🕘 Récents</button>
-        <button data-onglet-l="favoris" class="${onglet === "favoris" ? "actif" : ""}">⭐ Favoris</button></div>`;
+        <button data-onglet-l="recents" class="${onglet === "recents" ? "actif" : ""}">${I("history", 18)} Récents</button>
+        <button data-onglet-l="favoris" class="${onglet === "favoris" ? "actif" : ""}">${I("star", 18)} Favoris</button></div>`;
       const items = onglet === "recents" ? recents : favoris.map((f) => ({ ...f }));
-      montrer(items, onglet === "recents" ? "Les aliments que tu ajoutes apparaîtront ici." : "Touche ⭐ sur un aliment pour l'ajouter à tes favoris.");
+      montrer(items, onglet === "recents" ? "Les aliments que tu ajoutes apparaîtront ici." : "Touche « Ajouter aux favoris » sur un aliment pour l'ajouter à tes favoris.");
       zone().insertAdjacentHTML("afterbegin", onglets);
       A().$$("[data-onglet-l]").forEach((b) => (b.onclick = () => { onglet = b.dataset.ongletL; vueOnglets(); }));
     };
@@ -312,7 +312,7 @@
         if (q.length < 2) return vueOnglets();
         const res = chercherCiqual(q);
         montrer(res, `Aucun aliment « ${esc(q)} » dans la table Ciqual.`,
-          `<button class="bouton secondaire" id="btn-off">🔎 Chercher « ${esc(q)} » dans les produits du commerce</button>
+          `<button class="bouton secondaire" id="btn-off">${I("search", 18)} Chercher « ${esc(q)} » dans les produits du commerce</button>
            <p class="doux centre" style="font-size:.75rem">Aliments : Anses, table Ciqual 2025</p>`);
       }, 150);
     };
@@ -349,9 +349,9 @@
           <div class="grand centre" id="kcal-calc" style="margin-top:12px"></div>
           <div class="doux centre" id="macros-calc"></div>
           <label>Repas</label>
-          <select id="repas-fiche">${REPAS.map((r) => `<option value="${r.id}" ${r.id === rep ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select>
+          <select id="repas-fiche">${REPAS.map((r) => `<option value="${r.id}" ${r.id === rep ? "selected" : ""}>${r.nom}</option>`).join("")}</select>
           <button class="bouton" id="ajouter">Ajouter</button>
-          <button class="bouton secondaire" id="fav">${estFavori(al.cle) ? "★ Retirer des favoris" : "☆ Ajouter aux favoris"}</button>
+          <button class="bouton secondaire" id="fav">${estFavori(al.cle) ? I("star-plein", 18) + " Retirer des favoris" : I("star", 18) + " Ajouter aux favoris"}</button>
         </div>`;
       const maj = () => {
         g = Number($("#grammes").value) || 0;
@@ -366,8 +366,8 @@
       $("#fav").onclick = async () => {
         const f = { cle: al.cle, source: al.source, code: al.code, nom: al.nom, kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label };
         try {
-          if (estFavori(al.cle)) { await A().DB.supprimerFavori(al.cle); favoris = favoris.filter((x) => x.cle !== al.cle); $("#fav").textContent = "☆ Ajouter aux favoris"; }
-          else { await A().DB.ajouterFavori(f); favoris.push(f); $("#fav").textContent = "★ Retirer des favoris"; }
+          if (estFavori(al.cle)) { await A().DB.supprimerFavori(al.cle); favoris = favoris.filter((x) => x.cle !== al.cle); $("#fav").innerHTML = I("star", 18) + " Ajouter aux favoris"; }
+          else { await A().DB.ajouterFavori(f); favoris.push(f); $("#fav").innerHTML = I("star-plein", 18) + " Retirer des favoris"; }
         } catch (e) { A().toast("Erreur : " + e.message, 5000); }
       };
       $("#ajouter").onclick = async () => {
@@ -379,7 +379,7 @@
             kcal: Math.round(c.kcal), proteines: c.proteines, glucides: c.glucides, lipides: c.lipides,
             kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label,
           });
-          A().toast(`Ajouté : ${kcalFmt(c.kcal)} kcal ✓`);
+          A().toast(`Ajouté : ${kcalFmt(c.kcal)} kcal`);
           afficher();
         } catch (e) { A().toast("Erreur : " + e.message, 5000); }
       };
@@ -393,11 +393,11 @@
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button><span></span></div>
       <form class="carte" id="f-rapide">
-        <h3>⚡ Calories rapides</h3>
+        <h3 class="titre-ico">${I("bolt")} Calories rapides</h3>
         <p class="doux" style="margin-top:0">Pour un plat dont tu connais les calories (étiquette, restaurant…).</p>
         <label>Nom</label><input name="nom" required value="${esc(nom)}" placeholder="Ex : sandwich jambon-beurre">
         <label>Calories (kcal)</label><input name="kcal" type="number" min="1" max="5000" required inputmode="numeric" value="${kcal}">
-        <label>Repas</label><select name="repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select>
+        <label>Repas</label><select name="repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.nom}</option>`).join("")}</select>
         <button class="bouton">Ajouter</button>
       </form>`;
     A().$("#retour").onclick = () => ouvrirAjout(repas);
@@ -405,7 +405,7 @@
       e.preventDefault();
       const f = new FormData(e.target);
       await A().DB.ajouterEntree({ date: dateJour, repas: f.get("repas"), source: "rapide", code: null, nom: f.get("nom").trim(), quantite_g: null, kcal: Number(f.get("kcal")) });
-      A().toast("Ajouté ✓"); afficher();
+      A().toast("Ajouté"); afficher();
     };
   }
 
@@ -464,11 +464,11 @@
     if (!el) return;
     try {
       const d = await donneesJour(A().aujourdhui());
-      el.innerHTML = `<h3>🍽️ Calories du jour</h3>
+      el.innerHTML = `<h3 class="titre-ico">${I("tools-kitchen-2")} Calories du jour</h3>
         <div class="ligne"><div><div class="moyen">${kcalFmt(Math.max(0, d.restant))}</div><div class="doux">${d.restant < 0 ? "kcal de dépassement : " + kcalFmt(-d.restant) : "kcal restantes"}</div></div>
         <div style="text-align:right"><div class="doux">Mangé ${kcalFmt(d.mange)}</div><div class="doux">Sport +${kcalFmt(d.brule)}</div><div class="doux">Objectif ${kcalFmt(d.objectif.valeur)}</div></div></div>`;
     } catch (e) {
-      el.innerHTML = `<h3>🍽️ Calories du jour</h3><div class="doux">Suivi des repas à activer (mise à jour SQL).</div>`;
+      el.innerHTML = `<h3 class="titre-ico">${I("tools-kitchen-2")} Calories du jour</h3><div class="doux">Suivi des repas à activer (mise à jour SQL).</div>`;
     }
   }
 

@@ -305,7 +305,7 @@
         const d = JSON.parse(localStorage.getItem(CLE) || "null");
         if (!d) return null;
         // L'appli a été fermée : on reprend là où la séance en serait, en pause
-        // (un appui sur ▶ relance le son, l'iPhone l'exige).
+        // (un appui sur Lecture relance le son, l'iPhone l'exige).
         const pos = d.enPause ? d.pos : d.pos + (maintenant() - d.quand);
         const total = d.etapes.reduce((t, e) => t + e.duree, 0);
         if (pos >= total) { localStorage.removeItem(CLE); return null; }
