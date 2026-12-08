@@ -158,9 +158,10 @@ l'ancienne (il faut alors la recoller dans le raccourci).
 | Modifier les écrans | `js/app.js` |
 
 Après chaque modification : envoie les fichiers sur GitHub. GitHub Pages se met à jour en
-1 à 2 minutes. Pour que les téléphones prennent la nouvelle version, **augmente le numéro
-`?v=…`** du fichier modifié dans `index.html` (par exemple `js/app.js?v=22` → `?v=23`),
-puis ferme et rouvre l'appli.
+1 à 2 minutes. Plus besoin de numéros `?v=…` : avec du réseau, l'appli va chercher toute
+seule la dernière version (service worker `sw.js`) et garde une copie pour l'utiliser hors
+ligne. Ferme et rouvre l'appli pour voir la nouvelle version. Si tu ajoutes un nouveau
+fichier JS, ajoute-le aussi à la liste `FICHIERS` en haut de `sw.js`.
 
 Si tu modifies `supabase/fonction-rappels.ts`, recolle-le dans Supabase
 (**Edge Functions → rappels → Code → Deploy**) : GitHub ne met pas la fonction à jour.
