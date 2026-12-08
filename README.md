@@ -1,18 +1,27 @@
-# Ma Forme — suivi du poids et programme sportif
+# Bascule (Ma Forme) — suivi du poids et programme sportif
 
-Appli web gratuite (téléphone et ordinateur) avec connexion par e-mail et mot de passe.
+Appli web gratuite (téléphone et ordinateur) avec connexion par e-mail et mot de passe :
+suivi du poids, programme sportif, repas et calories, rappels par notification et import
+des données de la montre (app Santé).
 
 - **Hébergement des pages** : GitHub Pages (gratuit)
-- **Comptes + données** : Supabase (offre gratuite)
-- **Modification du code** : Working Copy sur iPhone/iPad, ou directement sur github.com
+- **Comptes + données + rappels** : Supabase (offre gratuite)
+- **Modification du code** : directement sur github.com, ou Working Copy sur iPhone/iPad
+
+| Fichier | Rôle |
+|---|---|
+| `supabase/installation.sql` | Crée ou met à jour toute la base (un seul script) |
+| `supabase/fonction-rappels.ts` | Fonction « rappels » : notifications + import Santé |
+| `js/config.js` | Clés Supabase, inscription, réglages du programme |
 
 ---
 
 ## 0. Tester tout de suite (mode démo)
 
-Tant que `js/config.js` ne contient pas les clés Supabase, l'appli tourne en **mode démo** :
-les comptes et les données restent dans le navigateur de l'appareil. C'est pratique pour essayer,
-mais rien n'est partagé ni sauvegardé en ligne.
+Si `js/config.js` ne contient pas les clés Supabase (`SUPABASE_URL` et `SUPABASE_ANON_KEY` vides),
+l'appli tourne en **mode démo** : les comptes et les données restent dans le navigateur de
+l'appareil. C'est pratique pour essayer, mais rien n'est partagé ni sauvegardé en ligne, et les
+notifications ne marchent pas.
 
 ---
 
@@ -22,13 +31,8 @@ mais rien n'est partagé ni sauvegardé en ligne.
 2. Crée un dépôt : **New repository** → nom `ma-forme` → **Public** → *Create*.
    (GitHub Pages gratuit exige un dépôt public. Seul le code est visible ; tes données, elles,
    sont dans Supabase et protégées par mot de passe.)
-3. Envoie les fichiers dans le dépôt, avec l'une de ces deux méthodes :
-   - **Avec Working Copy** : *Clone repository* → ton dépôt `ma-forme`. Ensuite, depuis l'app
-     Fichiers, copie le contenu du zip dans le dossier du dépôt. Dans Working Copy :
-     *Commit* puis *Push*. Selon ta version de Working Copy, le *Push* peut demander l'achat
-     de la version Pro.
-   - **Sans Working Copy** : sur github.com, dans le dépôt, choisis *Add file* → *Upload files*,
-     puis glisse tous les fichiers et dossiers du zip.
+3. Envoie les fichiers dans le dépôt : sur github.com, *Add file* → *Upload files*, puis glisse
+   tous les fichiers et dossiers. (Working Copy sur iPhone/iPad marche aussi : *Commit* puis *Push*.)
 
 ## 2. Mettre l'appli en ligne (GitHub Pages)
 
@@ -36,37 +40,106 @@ Dans le dépôt : **Settings → Pages → Branch : `main` / `(root)` → Save**
 Après une minute, l'appli est disponible à l'adresse `https://TON-PSEUDO.github.io/ma-forme/`.
 
 Sur iPhone : ouvre l'adresse dans Safari → *Partager* → **Sur l'écran d'accueil**. L'appli
-s'ouvre alors comme une vraie appli.
+s'ouvre alors comme une vraie appli (c'est aussi obligatoire pour recevoir les notifications).
 
 ## 3. Créer la base de données (Supabase)
 
-1. Crée un compte sur https://supabase.com → **New project** (choisis la région Europe,
-   par exemple Paris ou Francfort).
-2. Menu **SQL Editor** → *New query* → colle tout le contenu de `supabase/schema.sql` → **Run**.
-3. Menu **Project Settings → API** : copie **Project URL** et la clé **anon public**.
-4. Colle ces deux valeurs dans `js/config.js` :
+1. Crée un compte sur https://supabase.com → **New project** (région Europe, par exemple
+   Paris ou Francfort).
+2. Ouvre `supabase/installation.sql` et modifie les 2 lignes marquées ★ :
+   - **★1** : ton code d'invitation (voir l'étape 5). Mets `''` pour une inscription libre.
+   - **★2** : l'adresse de ton projet, sous la forme
+     `https://TON-PROJET.supabase.co/functions/v1/rappels`.
+3. Menu **SQL Editor** → *New query* → colle **tout** `supabase/installation.sql` → **Run**.
+   Le script crée toutes les tables, les règles de sécurité et le planificateur des rappels.
+   Tu peux le relancer sans risque : il ne recrée que ce qui manque et ne supprime aucune donnée.
+4. Menu **Project Settings → API** : copie **Project URL** et la clé **anon / publishable**.
+5. Colle ces deux valeurs dans `js/config.js` :
    ```js
    SUPABASE_URL: "https://xxxx.supabase.co",
-   SUPABASE_ANON_KEY: "eyJhbGciOi...",
+   SUPABASE_ANON_KEY: "sb_publishable_...",
    ```
-   La clé *anon* peut être publique sans risque : les règles de sécurité du fichier SQL
-   empêchent chaque utilisateur de voir les données des autres.
-   **Ne colle jamais la clé `service_role`.**
-5. **Authentication → URL Configuration** : dans *Site URL*, mets l'adresse GitHub Pages
+   Cette clé peut être publique sans risque : les règles de sécurité empêchent chaque
+   utilisateur de voir les données des autres.
+   **Ne colle jamais la clé `service_role` / `secret`.**
+6. **Authentication → URL Configuration** : dans *Site URL*, mets l'adresse GitHub Pages
    (nécessaire pour l'e-mail « mot de passe oublié »).
-6. Commit et push.
+7. Envoie `js/config.js` modifié sur GitHub.
 
-## 4. Créer ton compte et ceux de tes proches
+### Mettre à jour une base existante
 
-Par défaut, `inscriptionOuverte: false` : personne ne peut créer de compte depuis l'appli.
+Quand une nouvelle version de l'appli demande une « mise à jour SQL », relance simplement
+`supabase/installation.sql` (SQL Editor → *Run*). Ton code d'invitation déjà enregistré n'est
+pas écrasé.
 
-- Dans Supabase, va dans **Authentication → Users → Add user → Create new user**, saisis
-  l'e-mail et le mot de passe, et coche *Auto Confirm User*.
-- Fais-le pour toi, puis pour chaque proche. Chacun complète son profil (poids, objectif,
-  matériel…) lors de sa première connexion.
+## 4. Installer la fonction « rappels » (notifications + montre)
 
-Si tu préfères que tes proches s'inscrivent eux-mêmes, mets `inscriptionOuverte: true` dans
-`config.js`. Dans ce cas, toute personne qui a le lien peut créer un compte.
+Cette fonction envoie les rappels (sport, pesée, repas) et reçoit les données de la montre.
+Sans elle, l'appli marche mais sans notifications ni synchronisation Santé.
+
+1. Dans Supabase : **Edge Functions → Deploy a new function → Via Editor**.
+2. Nom de la fonction : **`rappels`** (exactement).
+3. Efface le code d'exemple, colle **tout** `supabase/fonction-rappels.ts`, puis **Deploy**.
+4. Dans les réglages de la fonction, **désactive « Verify JWT »** (« Enforce JWT verification »).
+   Le planificateur et le raccourci iPhone n'envoient pas de jeton de connexion : avec ce
+   réglage actif, ils seraient refusés. La fonction vérifie elle-même ses appels
+   (secret du planificateur, clé personnelle Santé, connexion pour la notification de test).
+5. Rien d'autre à copier : la fonction crée ses clés de notification au premier appel et
+   les garde dans la table privée `reglages_prives`.
+
+Test : dans l'appli, **Profil → Rappels & notifications** → active les notifications sur
+l'appareil, puis envoie une notification de test.
+
+Le planificateur (créé par `installation.sql`) appelle la fonction toutes les 5 minutes.
+Un rappel est envoyé dans les heures qui suivent l'heure choisie, et jamais si la séance est
+déjà faite, la pesée ou le repas déjà noté.
+
+## 5. Comptes : inscription ouverte avec code d'invitation
+
+Dans `js/config.js`, `inscriptionOuverte: true` : l'écran de connexion propose
+**Créer un compte**. Pour s'inscrire, il faut le **code d'invitation** que tu as mis à
+la ligne ★1 (à donner à tes proches). Un code faux affiche « Code d'invitation incorrect ».
+Chacun complète ensuite son profil (poids, objectif, matériel…) à la première connexion.
+
+- **Changer le code** : SQL Editor →
+  ```sql
+  update public.reglages_prives set valeur = 'NOUVEAUCODE' where cle = 'code_invitation';
+  ```
+  (en MAJUSCULES : l'appli met en majuscules ce que tape la personne).
+- **Inscription libre, sans code** : mets `valeur = ''` avec la même commande, et ajoute
+  `demanderCodeInvitation: false,` dans `js/config.js` pour masquer le champ.
+- **Inscription fermée** : mets `inscriptionOuverte: false` dans `js/config.js`, puis crée
+  les comptes toi-même dans **Authentication → Users → Add user → Create new user**
+  (coche *Auto Confirm User*).
+
+## 6. Montre et app Santé (raccourci iPhone)
+
+Bascule récupère chaque jour les **pas**, les **minutes d'exercice** et les **calories
+actives** de l'app Santé, grâce à un raccourci iPhone nommé **« Bascule Santé »**. Il faut
+que la fonction « rappels » soit installée (étape 4).
+
+1. Dans l'appli : **Profil → Montre & app Santé → Créer ma clé personnelle**. La page
+   affiche ta clé et l'**adresse d'envoi** (`https://TON-PROJET.supabase.co/functions/v1/rappels`),
+   avec un bouton *Copier* pour chacune.
+2. Suis le guide pas à pas affiché sur cette même page pour créer le raccourci dans l'app
+   **Raccourcis**. Il envoie, en **POST** et en **JSON** :
+   ```json
+   {"action":"sante","cle":"TA_CLÉ","date":"2026-12-08",
+    "pas_montre":7200,"pas_iphone":8100,"minutes":35,"kcal":420}
+   ```
+   Bascule garde le plus grand des deux nombres de pas (pour compter même sans la montre).
+   Les autres appareils peuvent envoyer directement `"pas"` à la place.
+3. Lance le raccourci une fois et autorise l'accès à Santé. La notification de confirmation
+   affiche « Bascule : … pas, … min d'exercice, … kcal actives enregistrés ».
+4. Pour l'automatiser : Raccourcis → **Automatisation** → **+** → **Heure de la journée**
+   (par exemple 13 h, 19 h et 22 h) → **Exécuter immédiatement** → *Bascule Santé*.
+   Chaque envoi remplace celui du même jour. L'iPhone doit être déverrouillé pour lire Santé.
+
+Le bouton **Synchroniser** de l'appli lance ce raccourci directement. Android, Garmin,
+Samsung et les autres montres : voir le guide « Autres téléphones et montres » sur la même page.
+
+Si la clé est perdue ou partagée par erreur, **Créer une nouvelle clé** désactive
+l'ancienne (il faut alors la recoller dans le raccourci).
 
 ---
 
@@ -74,14 +147,21 @@ Si tu préfères que tes proches s'inscrivent eux-mêmes, mets `inscriptionOuver
 
 | Je veux… | Fichier |
 |---|---|
-| Changer le nom, les minutes de cardio, le seuil d'IMC « sans sauts » | `js/config.js` |
+| Changer le nom, les minutes de cardio, le seuil d'IMC « sans sauts », l'inscription | `js/config.js` |
+| Changer le calcul des calories ou la liste des activités libres | `js/calories.js` |
+| Modifier l'écran des repas | `js/repas.js` |
 | Ajouter, retirer ou modifier un exercice ou un matériel | `js/exercices.js` |
 | Changer les séries, répétitions et temps de repos par niveau | `js/programme.js` (tableau `RENFO`, en haut) |
 | Changer les couleurs | `css/style.css` (variables en haut) |
 | Modifier les écrans | `js/app.js` |
 
-Après chaque modification : **Commit + Push**. GitHub Pages se met à jour en 1 à 2 minutes
-(rafraîchis la page, ou ferme puis rouvre l'appli).
+Après chaque modification : envoie les fichiers sur GitHub. GitHub Pages se met à jour en
+1 à 2 minutes. Pour que les téléphones prennent la nouvelle version, **augmente le numéro
+`?v=…`** du fichier modifié dans `index.html` (par exemple `js/app.js?v=22` → `?v=23`),
+puis ferme et rouvre l'appli.
+
+Si tu modifies `supabase/fonction-rappels.ts`, recolle-le dans Supabase
+(**Edge Functions → rappels → Code → Deploy**) : GitHub ne met pas la fonction à jour.
 
 ## Fonctionnement du programme sportif
 
