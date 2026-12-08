@@ -1262,6 +1262,46 @@
 
 
   // ---------------- Profil › Montre & app Santé ----------------
+  // Guide pour les autres téléphones, montres et systèmes (Android, Samsung, Garmin, ordinateur…)
+  function guideAutres(url) {
+    const json = `{"action":"sante","cle":"TA_CLÉ","date":"2026-12-08","pas":8500,"minutes":35,"kcal":420}`;
+    const bloc = (ico, titre, corps) => `<details class="guide-bloc"><summary class="titre-ico">${I(ico, 20)} ${titre}</summary><div>${corps}</div></details>`;
+    return `<div class="carte">
+      <h3 class="titre-ico">${I("device-mobile")} Autres téléphones et montres</h3>
+      <p class="doux" style="margin-top:0">Quel que soit l'appareil, le principe est le même : une appli d'automatisation lit tes données santé du jour et les envoie à l'<b>adresse d'envoi</b> ci-dessus, en <b>POST</b> et au format <b>JSON</b>, avec ta clé :</p>
+      <pre class="code">${esc(json)}</pre>
+      <p class="doux">Seuls <code>action</code> et <code>cle</code> sont obligatoires. <code>date</code> au format AAAA-MM-JJ (aujourd'hui si absent). Hors iPhone, envoie le total dans <code>pas</code>. Un nouvel envoi remplace celui du même jour.</p>
+      ${bloc("device-watch", "iPhone avec une autre montre (Garmin, Withings, Huawei, Zepp/Amazfit, Polar…)", `
+        <ol class="guide">
+          <li>Dans l'appli de ta montre, active la synchronisation avec l'<b>app Santé d'Apple</b> (souvent dans Réglages › Applis connectées ou Santé).</li>
+          <li>Vérifie dans l'app Santé que tes pas arrivent bien, et regarde le nom de la source (ex. « Garmin Connect »).</li>
+          <li>Suis le guide iPhone ci-dessus : dans les filtres <b>Source</b>, choisis l'appli de ta montre au lieu de l'Apple Watch.</li>
+        </ol>
+        <p class="doux">Certaines marques n'envoient pas les minutes d'exercice à Santé : la valeur sera alors 0, les pas et calories passeront quand même.</p>`)}
+      ${bloc("device-mobile", "Android (Google Pixel, Samsung, Xiaomi, Oppo, OnePlus…)", `
+        <p style="margin-top:0">Android n'a pas d'appli Raccourcis : on passe par <b>Health Connect</b> (le carnet santé d'Android) et l'appli d'automatisation <b>Tasker</b> (payante, environ 4 €).</p>
+        <ol class="guide">
+          <li>Ouvre <b>Health Connect</b> : Paramètres › Sécurité et confidentialité › Confidentialité › Health Connect (Android 14 et plus), ou installe-le depuis le Play Store (Android 13 et moins).</li>
+          <li>Dans l'appli de ta montre ou de santé (Samsung Health, Fitbit, Google Fit, Garmin Connect, Mi Fitness, Zepp…), active le partage vers <b>Health Connect</b>.</li>
+          <li>Installe <b>Tasker</b> (Play Store) et le module gratuit <b>Tasker Health Connect</b> (fichier APK sur github.com/RafhaanShah/TaskerHealthConnect, ou via l'appli Obtainium).</li>
+          <li>Dans Tasker, crée une tâche <b>Bascule Santé</b> : action <b>Plugin › Tasker Health Connect › Read aggregated health data</b>, pour les <b>pas</b> (Steps), les <b>minutes d'exercice</b> (ExerciseSession) et les <b>calories actives</b> (ActiveCaloriesBurned) d'aujourd'hui. Autorise l'accès quand Health Connect le demande.</li>
+          <li>Ajoute l'action <b>Net › HTTP Request</b> : méthode <b>POST</b>, URL = l'adresse d'envoi, en-tête <code>Content-Type: application/json</code>, corps = le JSON ci-dessus en remplaçant les nombres par les variables lues à l'étape 4.</li>
+          <li>Pour l'automatiser : <b>Profil › Heure</b> (par exemple 13 h, 19 h et 22 h) › tâche Bascule Santé.</li>
+        </ol>
+        <p class="doux">Tasker est puissant mais demande un peu de patience : fais un premier essai avec un corps fixe (des nombres tapés à la main) pour vérifier que Bascule reçoit bien les données, puis branche les variables.</p>`)}
+      ${bloc("device-watch", "Samsung Galaxy Watch", `
+        <p style="margin-top:0">Samsung Health › Paramètres › <b>Health Connect</b> : autorise Samsung Health à écrire les pas, l'exercice et les calories. Suis ensuite le guide Android.</p>`)}
+      ${bloc("device-watch", "Huawei / Honor sans services Google", `
+        <p style="margin-top:0">Huawei Santé ne partage pas ses données avec Health Connect sur ces téléphones : l'envoi automatique n'est pas possible. Ajoute tes séances à la main dans <b>Sport › Séance libre</b> (marche, vélo…), Bascule en tient compte pour la séance du jour et les calories.</p>`)}
+      ${bloc("building", "Ordinateur (Windows, Mac, Linux) ou tablette", `
+        <p style="margin-top:0">Bascule marche dans n'importe quel navigateur, mais un ordinateur n'a pas accès aux données de ta montre. Fais la synchronisation depuis ton téléphone (guides ci-dessus) : les données apparaissent ensuite partout où tu es connecté.</p>`)}
+      ${bloc("tool", "Utilisateurs avancés (Home Assistant, scripts…)", `
+        <p style="margin-top:0">Tout outil capable d'envoyer une requête HTTP POST convient. Exemple en ligne de commande :</p>
+        <pre class="code">${esc(`curl -X POST "${url}" -H "Content-Type: application/json" -d '${json}'`)}</pre>
+        <p class="doux">La réponse contient <code>"ok": true</code> et un message de confirmation.</p>`)}
+    </div>`;
+  }
+
   function pageMontre(p, sct) {
     const dispo = DB.modeDemo || "cle_sante" in p;
     const url = (C.SUPABASE_URL || "https://<ton-projet>.supabase.co") + "/functions/v1/rappels";
@@ -1271,7 +1311,7 @@
       <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
       ${!dispo ? `<div class="alerte">Demande la mise à jour SQL <b>mise-a-jour-5-sante.sql</b> dans Supabase.</div>` : `
       <div class="carte">
-        <p style="margin-top:0">Ton Apple Watch (ou toute montre qui écrit dans l'app Santé) envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone.</p>
+        <p style="margin-top:0">Ta montre envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone. Pour Android, les autres montres ou un ordinateur, vois le guide plus bas.</p>
         ${p.cle_sante ? `
           <label>Ta clé personnelle (à coller dans le raccourci)</label>
           <div class="ligne"><input id="cle" readonly value="${esc(p.cle_sante)}"><button class="bouton petit" type="button" data-copier="cle" style="flex:none">Copier</button></div>
@@ -1291,17 +1331,18 @@
         <h3 class="titre-ico">${I("tool")} Créer le raccourci « ${NOM_RACCOURCI} »</h3>
         <ol class="guide">
           <li>App <b>Raccourcis</b> › <b>+</b> › renomme-le exactement <b>${NOM_RACCOURCI}</b>.</li>
-          <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtre <b>Date de début</b> › <b>est aujourd'hui</b>. Puis <b>Calculer des statistiques</b> › <b>Somme</b>.</li>
+          <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtres <b>Date de début</b> › <b>est aujourd'hui</b> et <b>Source</b> › <b>est</b> › ta montre. Puis <b>Calculer des statistiques</b> › <b>Somme</b>. Refais ces 2 actions avec <b>Source</b> › ton iPhone (Bascule garde le plus grand des deux, pour compter tes pas même sans la montre).</li>
           <li>Refais la même chose (2 actions) pour <b>Minutes d'exercice</b>, puis pour <b>Énergie active</b>.</li>
           <li>Ajoute <b>Date actuelle</b>, puis <b>Formater la date</b> › format <b>Personnalisé</b> : <code>yyyy-MM-dd</code>.</li>
           <li>Ajoute <b>Obtenir le contenu de l'URL</b> : colle l'adresse d'envoi, méthode <b>POST</b>, corps <b>JSON</b> avec les champs :
-            <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas</code>, <code>minutes</code>, <code>kcal</code> = les 3 sommes (dans cet ordre : pas, minutes d'exercice, énergie active).</li>
+            <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas_montre</code> et <code>pas_iphone</code> = les 2 sommes de pas · <code>minutes</code> et <code>kcal</code> = les sommes des minutes d'exercice et de l'énergie active.</li>
           <li>Optionnel : <b>Afficher la notification</b> avec le <b>Contenu de l'URL</b> pour voir la confirmation.</li>
           <li>Lance-le une fois et autorise l'accès à Santé.</li>
         </ol>
         <h3 class="titre-ico">${I("alarm")} Le rendre automatique</h3>
         <p class="doux" style="margin-top:0">Raccourcis › <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> (par exemple 13 h, 19 h et 22 h) › <b>Exécuter immédiatement</b> › choisis ${NOM_RACCOURCI}. Chaque envoi remplace celui du même jour. L'iPhone doit être déverrouillé pour lire Santé : si un envoi échoue, le suivant rattrapera.</p>
-      </div>` : ""}
+      </div>
+      ${guideAutres(url)}` : ""}
       <div class="info">Pour éviter de compter deux fois : ta séance validée et tes séances libres sont comptées, et la montre n'ajoute que les minutes mesurées en plus.</div>`}`;
     const cle = () => { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_"); };
     const creer = async () => {
