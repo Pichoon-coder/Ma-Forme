@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Bascule">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="manifest" href="manifest.json?v=20">
+  <link rel="manifest" href="manifest.json?v=21">
   <link rel="icon" href="icone.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icone-180.png?v=20">
-  <link rel="stylesheet" href="css/style.css?v=20">
+  <link rel="apple-touch-icon" href="icone-180.png?v=21">
+  <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
   <header class="entete">
-    <img src="icone.svg?v=20" alt="" class="logo-entete">
+    <img src="icone.svg?v=21" alt="" class="logo-entete">
     <h1 id="titre-appli">Bascule</h1>
     <span id="badge-demo" class="badge-demo" hidden>MODE DÉMO</span>
   </header>
@@ -23,11 +23,11 @@
   <main id="ecran"></main>
 
   <nav class="onglets" id="onglets" hidden>
-    <a href="#accueil" data-onglet="accueil"><span>🏠</span>Accueil</a>
-    <a href="#poids" data-onglet="poids"><span>⚖️</span>Poids</a>
-    <a href="#sport" data-onglet="sport"><span>💪</span>Sport</a>
-    <a href="#repas" data-onglet="repas"><span>🍽️</span>Repas</a>
-    <a href="#profil" data-onglet="profil"><span>👤</span>Profil</a>
+    <a href="#accueil" data-onglet="accueil"><span data-ico="home"></span>Accueil</a>
+    <a href="#poids" data-onglet="poids"><span data-ico="scale"></span>Poids</a>
+    <a href="#sport" data-onglet="sport"><span data-ico="barbell"></span>Sport</a>
+    <a href="#repas" data-onglet="repas"><span data-ico="tools-kitchen-2"></span>Repas</a>
+    <a href="#profil" data-onglet="profil"><span data-ico="user"></span>Profil</a>
   </nav>
 
   <div id="mini-chrono" class="mini-chrono" hidden></div>
@@ -40,13 +40,14 @@
   <!-- Fichiers de l'appli : modifie surtout config.js et exercices.js
        ?v=3 : augmente ce numéro après chaque modification pour forcer
        la mise à jour sur les téléphones -->
-  <script src="js/config.js?v=20"></script>
-  <script src="js/exercices.js?v=20"></script>
-  <script src="js/programme.js?v=20"></script>
-  <script src="js/chrono.js?v=20"></script>
-  <script src="js/calories.js?v=20"></script>
-  <script src="js/repas.js?v=20"></script>
-  <script src="js/db.js?v=20"></script>
-  <script src="js/app.js?v=20"></script>
+  <script src="js/icones.js?v=21"></script>
+  <script src="js/config.js?v=21"></script>
+  <script src="js/exercices.js?v=21"></script>
+  <script src="js/programme.js?v=21"></script>
+  <script src="js/chrono.js?v=21"></script>
+  <script src="js/calories.js?v=21"></script>
+  <script src="js/repas.js?v=21"></script>
+  <script src="js/db.js?v=21"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>
