@@ -268,3 +268,15 @@ button[disabled] { opacity: .4; }
 .guide-bloc[open] summary::after { transform: rotate(90deg); }
 .guide-bloc > div { padding-top: 6px; font-size: .92rem; }
 pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; padding: 10px; font-size: .75rem; white-space: pre-wrap; word-break: break-all; margin: 8px 0; }
+
+/* ---- Bilan de la semaine ---- */
+.lien-suite { font-size: .85rem; font-weight: 600; color: var(--principal-texte); }
+.nav-semaine { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: center; margin: 4px 0 12px; }
+.nav-semaine .bouton { flex: none; width: 44px; font-size: 1.2rem; }
+.carte.mise-en-avant .tuile { background: rgba(255, 255, 255, .12); }
+.carte.mise-en-avant .petit-txt { color: #c7d2fe; }
+.carte.mise-en-avant .petit-txt.vert { color: #86efac; } .carte.mise-en-avant .petit-txt.orange { color: #fdba74; }
+.table-bilan td, .table-bilan th { padding: 7px 4px; font-size: .85rem; }
+.table-bilan tr.futur td { color: var(--doux); opacity: .6; }
+.orange-txt { color: #c2410c; }
+@media (prefers-color-scheme: dark) { .orange-txt { color: #fdba74; } }

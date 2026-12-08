@@ -155,7 +155,7 @@
     let d;
     try { d = await donneesJour(date); }
     catch (e) {
-      ecran.innerHTML = `<div class="alerte" style="margin-top:20px"><b>Le suivi des repas n'est pas encore activé.</b><br>Lance la mise à jour SQL <code>mise-a-jour-3-repas.sql</code> dans Supabase (voir les instructions).<br><span class="doux">${esc(e.message)}</span></div>`;
+      ecran.innerHTML = `<div class="alerte" style="margin-top:20px"><b>Le suivi des repas n'est pas encore activé.</b><br>Lance la mise à jour SQL <code>installation.sql</code> dans Supabase (voir les instructions).<br><span class="doux">${esc(e.message)}</span></div>`;
       return;
     }
     if (dateJour !== date || location.hash.slice(1) !== "repas") return;
