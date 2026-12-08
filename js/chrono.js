@@ -15,6 +15,7 @@
   const R = {
     preparation: 10,        // secondes "Prépare-toi" avant de commencer
     transition: 15,         // secondes entre deux exercices d'un circuit
+    changementCote: 5,      // secondes pour changer de côté (exercice d'un seul côté)
     reposBlocs: 20,         // secondes de transition entre deux blocs
     fractionneTravail: 120, // cardio fractionné : secondes rapides
     fractionneRecup: 120,   // cardio fractionné : secondes calmes
@@ -108,7 +109,14 @@
 
   function construireEtapes(seance, options = {}) {
     const etapes = [];
-    const ajout = (e) => etapes.push(e);
+    // Exercice d'un seul côté (cotes: true dans exercices.js) : côté gauche, changement, côté droit
+    const unCote = (e) => (window.EXERCICES || []).find((x) => x.id === e.id)?.cotes;
+    const ajout = (e) => {
+      if (e.phase !== "travail" || !unCote(e)) return etapes.push(e);
+      etapes.push({ ...e, nom: e.nom + " — côté gauche", cote: "gauche" });
+      etapes.push({ phase: "repos", nom: "Change de côté", detail: "Même exercice, côté droit", duree: R.changementCote, bloc: e.bloc, info: e.info });
+      etapes.push({ ...e, nom: e.nom + " — côté droit", cote: "droit" });
+    };
     const blocs = seance.blocs.filter((b) => typeBloc(b) !== "info");
     ajout({ phase: "prepa", nom: "Prépare-toi", detail: blocs[0]?.items[0]?.nom ? "On commence par : " + blocs[0].items[0].nom : "", duree: R.preparation, bloc: "Départ" });
 
@@ -121,7 +129,7 @@
         const repos = b.repos ?? 60;
         for (let tour = 1; tour <= tours; tour++) {
           b.items.forEach((it, ie) => {
-            ajout({ phase: "travail", nom: it.nom, detail: it.detail, consigne: it.consigne, duree: it.duree || (it.mesure === "temps" ? 30 : 40), reps: it.mesure !== "temps", bloc: titreCourt, info: `Tour ${tour}/${tours} · exercice ${ie + 1}/${b.items.length}` });
+            ajout({ phase: "travail", id: it.id, nom: it.nom, detail: it.detail, consigne: it.consigne, duree: it.duree || (it.mesure === "temps" ? 30 : 40), reps: it.mesure !== "temps", bloc: titreCourt, info: `Tour ${tour}/${tours} · exercice ${ie + 1}/${b.items.length}` });
             const dernierExo = ie === b.items.length - 1;
             if (!dernierExo) ajout({ phase: "repos", nom: "Transition", detail: "Mets-toi en place", duree: R.transition, bloc: titreCourt, info: `Tour ${tour}/${tours}` });
             else if (tour < tours) ajout({ phase: "repos", nom: "Repos entre les tours", detail: `Tour ${tour + 1} ensuite`, duree: repos, bloc: titreCourt, info: `Fin du tour ${tour}/${tours}` });
@@ -155,7 +163,7 @@
           ajout({ phase: "travail", nom: it.nom, detail: it.detail, consigne: it.consigne, duree: total, bloc: titreCourt, info: "Intensité modérée", long: true });
         }
       } else {
-        b.items.forEach((it, ie) => ajout({ phase: "travail", nom: it.nom, detail: it.detail, consigne: it.consigne, duree: it.duree || (t === "echauffement" ? 100 : 30), bloc: titreCourt, info: `${ie + 1}/${b.items.length}` }));
+        b.items.forEach((it, ie) => ajout({ phase: "travail", id: it.id, nom: it.nom, detail: it.detail, consigne: it.consigne, duree: it.duree || (t === "echauffement" ? 100 : 30), bloc: titreCourt, info: `${ie + 1}/${b.items.length}` }));
       }
 
       if (ib < blocs.length - 1) {

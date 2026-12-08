@@ -59,27 +59,34 @@
     { id: "danse", nom: "Danse", met: 5.0, cardio: true },
     { id: "foot", nom: "Football loisir", met: 7.0, cardio: true },
     { id: "escaliers", nom: "Montée d'escaliers", met: 8.0, cardio: true },
+    // renfo: true = remplace le renforcement musculaire du programme ce jour-là
+    { id: "musculation", nom: "Musculation / renforcement", met: 3.5, renfo: true },
+    { id: "circuit_training", nom: "Circuit training / CrossFit", met: 8.0, cardio: true, renfo: true },
+    { id: "yoga", nom: "Yoga / Pilates / étirements", met: 2.8 },
     { id: "marche_lente", nom: "Marche tranquille", met: 2.8 },
-    { id: "jardinage", nom: "Jardinage", met: 3.8 },
-    { id: "bricolage", nom: "Bricolage / travaux", met: 3.5 },
+    // Activités ≥ 3 MET : comptent comme effort modéré pour l'endurance (OMS)
+    { id: "jardinage", nom: "Jardinage", met: 3.8, cardio: true },
+    { id: "bricolage", nom: "Bricolage / travaux", met: 3.5, cardio: true },
     { id: "menage", nom: "Ménage", met: 3.0 },
     { id: "autre", nom: "Autre activité modérée", met: 4.0, cardio: true },
     { id: "montre", nom: "Montre (minutes d'exercice)", met: 4.0, cardio: true, cache: true }, // envoyé par le raccourci Santé
   ];
   const estCardio = (a) => !!ACTIVITES_LIBRES.find((x) => x.id === a.type)?.cardio;
+  const estRenfo = (a) => !!ACTIVITES_LIBRES.find((x) => x.id === a.type)?.renfo;
 
-  // Activités retenues pour un jour : la montre compte déjà TOUT l'exercice de la journée,
-  // y compris la séance du programme. On retient donc soit la montre (moins la durée de la
-  // séance validée), soit les séances libres saisies à la main — la plus grande des deux.
+  // Activités retenues pour un jour. La montre compte déjà TOUT l'exercice de la journée,
+  // y compris la séance du programme et les séances libres saisies. On garde donc la séance
+  // et les séances libres, et la montre n'apporte que ce qu'elle a mesuré EN PLUS :
+  // montre retenue = minutes montre − séance validée − séances libres (jamais négatif).
   function activitesRetenues(acts, dureeSeance = 0) {
     const montre = acts.find((a) => a.type === "montre");
     const autres = acts.filter((a) => a.type !== "montre");
     if (!montre) return autres;
-    const minutesMontre = Math.max(0, Number(montre.minutes) - (Number(dureeSeance) || 0));
-    const minutesSaisies = autres.filter(estCardio).reduce((t, a) => t + Number(a.minutes), 0);
-    if (minutesMontre > minutesSaisies) return [...autres.filter((a) => !estCardio(a)), { ...montre, minutes: minutesMontre, retenue: true }];
-    return autres;
+    const saisies = autres.reduce((t, a) => t + Number(a.minutes || 0), 0);
+    const minutesMontre = Math.max(0, Number(montre.minutes) - (Number(dureeSeance) || 0) - saisies);
+    return minutesMontre > 0 ? [...autres, { ...montre, minutes: minutesMontre, retenue: true }] : autres;
   }
+
 
 
   // ------------------------------------------------------------------
@@ -197,5 +204,5 @@
     return kcalActivite(metSeance(seance.contenu), minutes, mb);
   }
 
-  window.Calories = { R, partSport, deficitDe, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalSeance };
+  window.Calories = { R, partSport, deficitDe, estRenfo, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalSeance };
 })();

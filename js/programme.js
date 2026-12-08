@@ -148,11 +148,18 @@
     if (type === "renfo") cardioMin = Math.round((cardioMin * 0.7) / 5) * 5;
     cardioMin = Math.max(10, Math.min(cardioMin, dureeMax - 15));
 
-    // Renforcement
-    if (type !== "cardio") {
+    // Renforcement (retiré si une séance libre de renforcement a déjà été faite ce jour-là)
+    let nbRenfo = 0;
+    if (type !== "cardio" && options.renfoFait) {
+      base.renfoFait = true;
+      base.conseils.push(`✅ Renforcement déjà fait aujourd'hui (${options.renfoFait.libelle}) : il est retiré du programme, il reste l'endurance et les étirements.`);
+      base.titre = "Endurance + mobilité";
+    }
+    if (type !== "cardio" && !options.renfoFait) {
       let nb = p.nbExos;
       if (dureeMax <= 30) nb = Math.min(nb, 4);
       const choisis = choisirRenfo(parGroupe, nb);
+      nbRenfo = choisis.length;
       base.blocs.push({
         titre: `Renforcement en circuit — ${p.series} tour(s), repos ${p.repos} s`,
         type: "circuit", tours: p.tours, repos: p.repos,
@@ -182,6 +189,7 @@
         base.enduranceFaite = true;
         base.conseils.push(`✅ Endurance du jour couverte par ta séance libre (${fait.libelle}). Le cardio est retiré du programme.`);
         if (type === "cardio") base.titre = "Gainage + mobilité";
+        else if (base.renfoFait) base.titre = "Mobilité (séance faite en libre)";
       } else {
         blocCardio.minutes = cardioRestant;
         blocCardio.titre = `Endurance — ${cardioRestant} min (${fait.minutes} min déjà faites)`;
@@ -209,7 +217,7 @@
     if ((profil.limitations || []).length) base.conseils.push("Exercices adaptés à : " + profil.limitations.join(", ") + ". Arrête un exercice s'il réveille une douleur.");
     base.conseils.push(`Objectif endurance cette semaine : ${cardioSemaine} min (semaine ${semaine} du programme).`);
 
-    base.dureeEstimee = 10 + cardioRestant + (type === "cardio" ? 8 : base.blocs[1].items.length * 3);
+    base.dureeEstimee = 10 + cardioRestant + (type === "cardio" ? 8 : nbRenfo * 3);
     return base;
   }
 
@@ -251,7 +259,7 @@
 
   // duree = secondes utilisées par le chrono de la séance guidée
   function item(e, detail, extra, duree) {
-    return { id: e.id, nom: e.nom, detail, mesure: e.mesure, duree, consigne: extra ? extra + ". " + e.consigne : e.consigne };
+    return { id: e.id, nom: e.nom, detail: e.cotes && detail ? detail + " par côté" : detail, mesure: e.mesure, duree, consigne: extra ? extra + ". " + e.consigne : e.consigne };
   }
 
   // ---------------- Ajustement selon le ressenti ----------------

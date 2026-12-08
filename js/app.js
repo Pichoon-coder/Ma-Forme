@@ -75,6 +75,29 @@
     return liste;
   }
 
+  // ---------------- Position de défilement ----------------
+  // Chaque onglet garde sa position. Elle est oubliée après 10 min sans y revenir,
+  // et l'appli remonte en haut si on la quitte plus de 15 min (autre appli, veille).
+  const Defil = { pos: {}, page: null, verrou: false, quitteA: 0 };
+  const OUBLI_ONGLET = 10 * 60e3, OUBLI_APPLI = 15 * 60e3;
+  window.addEventListener("scroll", () => { if (Defil.page && !Defil.verrou) Defil.pos[Defil.page] = { y: window.scrollY, t: Date.now() }; }, { passive: true });
+  // Remet la page à la hauteur y, en réessayant tant que le contenu (chargé après coup) n'est pas assez haut
+  function restaurerDefil(y) {
+    Defil.verrou = true;
+    let essais = 0;
+    const aller = () => {
+      window.scrollTo(0, y);
+      if (Math.abs(window.scrollY - y) > 2 && essais++ < 40) return setTimeout(aller, 50);
+      Defil.verrou = false;
+      if (Defil.page) Defil.pos[Defil.page] = { y: window.scrollY, t: Date.now() };
+    };
+    requestAnimationFrame(aller);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { Defil.quitteA = Date.now(); return; }
+    if (Defil.quitteA && Date.now() - Defil.quitteA > OUBLI_APPLI) { Defil.pos = {}; window.scrollTo(0, 0); }
+  });
+
   // ---------------- Navigation ----------------
   async function router() {
     detruireGraphes();
@@ -85,10 +108,15 @@
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === page));
     document.getElementById("onglets").hidden = false;
     document.body.classList.remove("sans-entete");
-    window.scrollTo(0, 0);
+    // même écran redessiné (action, changement de séance, retour dans l'appli) : on garde la position
+    const memo = Defil.pos[page];
+    const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
+    Defil.verrou = true;
+    Defil.page = page;
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page.startsWith("profil") ? "profil" : page)));
     ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
+    restaurerDefil(cible);
   }
   window.addEventListener("hashchange", router);
 
@@ -187,7 +215,7 @@
     const p = etat.profil, s = stats();
     const pesee = prochainePesee(), auj = aujourdhui();
     const lieu = etat.lieuSport || p.lieu || "maison";
-    const seance = P.seanceDuJour(p, auj, s.actuel, lieu, { ...choixDuJour(auj, lieu).actuel, cardioFait: cardioFait(auj) });
+    const seance = P.seanceDuJour(p, auj, s.actuel, lieu, { ...choixDuJour(auj, lieu).actuel, cardioFait: cardioFait(auj), renfoFait: renfoFait(auj) });
     const faite = etat.seances.find((x) => x.date === auj && x.terminee);
     const bg = badges(s), gagnes = bg.filter((b) => b.ok);
     const etape = prochaineEtape(s);
@@ -502,6 +530,11 @@
   const activitesDu = (date) => (etat.activites || []).filter((a) => a.date === date);
   // activités retenues du jour (la montre ou les saisies, sans double comptage)
   const activitesRetenuesDu = (date) => window.Calories.activitesRetenues(activitesDu(date), etat.seances.find((x) => x.date === date && x.terminee)?.duree_min);
+  // Séance libre de renforcement (musculation, circuit…) déjà faite ce jour-là
+  function renfoFait(date) {
+    const r = activitesDu(date).filter(window.Calories.estRenfo);
+    return r.length ? { libelle: r.map((a) => `${a.nom.toLowerCase()} ${a.minutes} min`).join(" + ") } : null;
+  }
   // Minutes d'endurance "équivalent effort modéré" (OMS : 1 min soutenue = 2 min modérées)
   function cardioFait(date) {
     const cardio = activitesRetenuesDu(date).filter(window.Calories.estCardio);
@@ -520,7 +553,7 @@
     const date = etat.dateSport, auj = aujourdhui();
     const enreg = etat.seances.find((x) => x.date === date);
     const choix = choixDuJour(date, etat.lieuSport);
-    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport, { ...choix.actuel, cardioFait: cardioFait(date) });
+    const seance = enreg?.terminee && enreg.contenu ? enreg.contenu : P.seanceDuJour(p, date, s.actuel, etat.lieuSport, { ...choix.actuel, cardioFait: cardioFait(date), renfoFait: renfoFait(date) });
     const modifiable = seance.type !== "repos" && !enreg?.terminee;
 
     // Semaine (lundi -> dimanche) contenant la date choisie
@@ -850,7 +883,6 @@
           <button class="bouton secondaire" id="export">Exporter mes pesées (CSV)</button>
         </div>
         <div class="carte"><button class="bouton danger" id="deco">Se déconnecter</button></div>` : ""}`;
-    window.scrollTo(0, 0);
 
     if ($("#aide-objectif")) {
       const majAide = () => {
@@ -1271,8 +1303,7 @@
         <h3>⏰ Le rendre automatique</h3>
         <p class="doux" style="margin-top:0">Raccourcis › <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> (par exemple 13 h, 19 h et 22 h) › <b>Exécuter immédiatement</b> › choisis ${NOM_RACCOURCI}. Chaque envoi remplace celui du même jour. L'iPhone doit être déverrouillé pour lire Santé : si un envoi échoue, le suivant rattrapera.</p>
       </div>` : ""}
-      <div class="info">Pour éviter de compter deux fois : on retient soit les minutes de la montre (moins la durée de la séance validée), soit tes séances libres saisies, la plus grande des deux.</div>`}`;
-    window.scrollTo(0, 0);
+      <div class="info">Pour éviter de compter deux fois : ta séance validée et tes séances libres sont comptées, et la montre n'ajoute que les minutes mesurées en plus.</div>`}`;
     const cle = () => { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_"); };
     const creer = async () => {
       try { etat.profil = await DB.enregistrerProfil({ cle_sante: cle() }); toast("Clé créée ✓"); pageMontre(etat.profil, sct); }
@@ -1288,7 +1319,7 @@
   }
 
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
+  window.AppAPI = { restaurerDefil, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
   // Retour dans l'appli (par ex. après la synchro de la montre) : on recharge les activités
   let dernierRetour = 0;
   document.addEventListener("visibilitychange", async () => {

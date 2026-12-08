@@ -15,6 +15,9 @@
   ];
   const OFF = "https://world.openfoodfacts.org";
   const CHAMPS_OFF = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size";
+  // Repas repliés (mémorisé sur l'appareil, pour tous les jours)
+  const replies = () => { try { return new Set(JSON.parse(localStorage.getItem("repas_replies") || "[]")); } catch (e) { return new Set(); } };
+  let yJour = null;   // position dans la journée avant d'ouvrir l'ajout d'un aliment
   let dateJour = null, ciq = null, scan = null;
 
   // ---------------- Outils ----------------
@@ -146,7 +149,9 @@
     const { ecran, esc, dateFr, aujourdhui, ajouterJours } = A();
     dateJour ||= aujourdhui();
     const date = dateJour;
-    ecran.innerHTML = `<p class="doux centre" style="margin-top:30px">Chargement…</p>`;
+    // redessin du même jour (ajout, suppression, repli) : on garde l'écran et la position
+    const yAvant = window.scrollY, redessin = !!ecran.querySelector(".repas-carte");
+    if (!redessin) ecran.innerHTML = `<p class="doux centre" style="margin-top:30px">Chargement…</p>`;
     let d;
     try { d = await donneesJour(date); }
     catch (e) {
@@ -180,20 +185,25 @@
       ${REPAS.map((r) => {
         const liste = d.entrees.filter((e) => e.repas === r.id);
         const tot = liste.reduce((t, e) => t + Number(e.kcal || 0), 0);
-        return `<div class="carte">
-          <div class="ligne"><h3 style="margin:0">${r.icone} ${r.nom}</h3><span class="doux" style="text-align:right">${tot ? kcalFmt(tot) + " kcal" : ""}</span></div>
-          ${liste.map((e) => `<div class="entree">
+        const reduit = liste.length > 0 && replies().has(r.id);
+        return `<div class="carte repas-carte ${reduit ? "reduit" : ""}">
+          ${liste.length ? `<button class="repas-entete" data-plier="${r.id}" aria-expanded="${!reduit}">
+              <h3 style="margin:0">${r.icone} ${r.nom}</h3>
+              <span class="doux">${reduit ? `${liste.length} aliment${liste.length > 1 ? "s" : ""} · ` : ""}${kcalFmt(tot)} kcal</span>
+              <span class="chevron" aria-hidden="true">${reduit ? "▸" : "▾"}</span></button>`
+          : `<div class="ligne"><h3 style="margin:0">${r.icone} ${r.nom}</h3></div>`}
+          ${reduit ? "" : liste.map((e) => `<div class="entree">
               <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? kcalFmt(e.quantite_g) + " g · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
               <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">✕</button>
             </div>`).join("")}
-          <button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>
+          ${reduit ? "" : `<button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>`}
         </div>`;
       }).join("")}
 
       <div class="carte">
         <div class="ligne"><h3 style="margin:0">🔥 Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
         ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
-        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" && d.seance ? " (séance déduite)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
+        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" ? " en plus (séance et séances libres déduites)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
             <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
         ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? "⌚ " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (déjà couvert)</div></div>
             <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">✕</button></div>`).join("")}
@@ -213,8 +223,15 @@
       <p class="doux centre" style="font-size:.75rem">Sources : Anses, table Ciqual 2025 · Open Food Facts (ODbL).<br>Estimations indicatives, à valider avec ton médecin ou un diététicien.</p>`;
 
     const $$ = A().$$;
+    if (redessin) A().restaurerDefil(yAvant);
+    else if (yJour != null) { A().restaurerDefil(yJour); yJour = null; }
     $$("[data-jour]").forEach((b) => (b.onclick = () => { dateJour = ajouterJours(date, Number(b.dataset.jour)); afficher(); }));
-    $$("[data-ajout]").forEach((b) => (b.onclick = () => ouvrirAjout(b.dataset.ajout)));
+    $$("[data-ajout]").forEach((b) => (b.onclick = () => { yJour = window.scrollY; ouvrirAjout(b.dataset.ajout); }));
+    $$("[data-plier]").forEach((b) => (b.onclick = () => {
+      const r = replies(); r.has(b.dataset.plier) ? r.delete(b.dataset.plier) : r.add(b.dataset.plier);
+      try { localStorage.setItem("repas_replies", JSON.stringify([...r])); } catch (e) {}
+      afficher();
+    }));
     $$("[data-suppr-entree]").forEach((b) => (b.onclick = async () => {
       if (!confirm("Retirer cet aliment ?")) return;
       await A().DB.supprimerEntree(b.dataset.supprEntree); afficher();
@@ -236,6 +253,7 @@
     window.EcranRepas.vue = "ajout";
     const { ecran, esc } = A();
     let onglet = "recents", favoris = [], recents = [];
+    window.scrollTo(0, 0);
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button>
         <select id="repas-choix" aria-label="Repas">${REPAS.map((r) => `<option value="${r.id}" ${r.id === repas ? "selected" : ""}>${r.icone} ${r.nom}</option>`).join("")}</select></div>
