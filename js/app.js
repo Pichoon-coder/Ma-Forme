@@ -632,7 +632,7 @@
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
         ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + (activitesRetenuesDu(date).some((x) => x.type === "montre") ? "en plus de la séance et des séances libres" : "non retenue : tes saisies sont plus complètes") : ""}</div></div>
           <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
-        ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b>.</p>` : `
+        ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>installation.sql</b>.</p>` : `
         <form id="f-libre" style="margin-top:8px">
           <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
           <div class="ligne" style="margin-top:8px">
@@ -828,12 +828,12 @@
         <select name="rythme_perte">${Object.entries(window.Calories.R.rythmes).map(([v, o]) => `<option value="${v}" ${String(Number(p.rythme_perte || 0.5)) === v ? "selected" : ""}>${o.nom}</option>`).join("")}</select>
         <label>Calories du sport ajoutées à ton budget</label>
         <select name="part_sport">${Object.entries(window.Calories.R.partsSport).map(([v, t]) => `<option value="${v}" ${String(p.part_sport ?? 100) === v ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <p class="doux">Les montres et les calculs surestiment souvent le sport : n'en compter que la moitié aide à perdre au rythme prévu.</p>` : `<div class="alerte">Pour choisir ton rythme de perte, lance la mise à jour SQL <b>mise-a-jour-6-calories.sql</b>.</div>`}
+        <p class="doux">Les montres et les calculs surestiment souvent le sport : n'en compter que la moitié aide à perdre au rythme prévu.</p>` : `<div class="alerte">Pour choisir ton rythme de perte, lance la mise à jour SQL <b>installation.sql</b>.</div>`}
         ${window.Calories.objectif(p, stats().actuel).auPlancher ? `<div class="alerte">Avec ce rythme, le calcul descend sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal : l'objectif est bloqué à ce minimum, donc la perte sera un peu moins rapide.</div>` : ""}
         <label>Objectif par jour (kcal) — laisse vide pour le calcul automatique</label>
         <input type="number" name="objectif_kcal" min="1000" max="5000" step="10" inputmode="numeric" value="${p.objectif_kcal || ""}" placeholder="${window.Calories.objectif(p, stats().actuel).objectif} (calcul auto)">
         <p class="doux" style="margin-bottom:0">Calcul auto : métabolisme de base (Mifflin-St Jeor) × activité − ${window.Calories.deficitDe(p)} kcal selon ton rythme, jamais sous ${window.Calories.R.plancher[p.sexe === "femme" ? "femme" : "homme"]} kcal. Les calories du sport s'ajoutent à ton budget du jour. À valider avec ton médecin ou un diététicien.</p>
-      </div>` : `<div class="alerte">Le suivi des calories demande la mise à jour SQL <b>mise-a-jour-3-repas.sql</b> dans Supabase.</div>`) : ""}
+      </div>` : `<div class="alerte">Le suivi des calories demande la mise à jour SQL <b>installation.sql</b> dans Supabase.</div>`) : ""}
 
       ${voir("rappels") && !premiere ? (avecRappels ? `<div class="carte">
         <h3 class="titre-ico">${I("barbell")} Sport</h3>
@@ -854,9 +854,9 @@
           ${rappel("rappel_dej", "Déjeuner", "rappel_dej_heure", "13:00")}
           ${rappel("rappel_din", "Dîner", "rappel_din_heure", "20:00")}
           <p class="doux" style="margin-bottom:0">Le rappel n'est envoyé que si le repas n'est pas encore noté.</p>`
-          : `<p class="doux">Demande la mise à jour SQL <b>mise-a-jour-4.sql</b>.</p>`}
+          : `<p class="doux">Demande la mise à jour SQL <b>installation.sql</b>.</p>`}
       </div>
-      <p class="doux" style="margin:0 4px 12px">Pas de rappel si la séance est déjà faite ou la pesée déjà notée.</p>` : `<div class="alerte">Les rappels demandent la mise à jour SQL <b>mise-a-jour-2.sql</b>.</div>`) : ""}`;
+      <p class="doux" style="margin:0 4px 12px">Pas de rappel si la séance est déjà faite ou la pesée déjà notée.</p>` : `<div class="alerte">Les rappels demandent la mise à jour SQL <b>installation.sql</b>.</div>`) : ""}`;
 
     if (section === "montre") return pageMontre(p, sct);
     const aFormulaire = section !== "compte";
@@ -1309,7 +1309,7 @@
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div>
       <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
-      ${!dispo ? `<div class="alerte">Demande la mise à jour SQL <b>mise-a-jour-5-sante.sql</b> dans Supabase.</div>` : `
+      ${!dispo ? `<div class="alerte">Relance le script <b>supabase/installation.sql</b> dans Supabase (SQL Editor) pour activer cette page.</div>` : `
       <div class="carte">
         <p style="margin-top:0">Ta montre envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone. Pour Android, les autres montres ou un ordinateur, vois le guide plus bas.</p>
         ${p.cle_sante ? `
