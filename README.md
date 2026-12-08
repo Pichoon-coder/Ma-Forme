@@ -47,7 +47,9 @@ s'ouvre alors comme une vraie appli (c'est aussi obligatoire pour recevoir les n
 1. Crée un compte sur https://supabase.com → **New project** (région Europe, par exemple
    Paris ou Francfort).
 2. Ouvre `supabase/installation.sql` et modifie les 2 lignes marquées ★ :
-   - **★1** : ton code d'invitation (voir l'étape 5). Mets `''` pour une inscription libre.
+   - **★1** : ton code d'invitation, en MAJUSCULES (voir l'étape 5). Mets `''` pour une
+     inscription libre. Change-le seulement dans la copie que tu colles dans Supabase :
+     le dépôt est public, n'y enregistre jamais ton vrai code.
    - **★2** : l'adresse de ton projet, sous la forme
      `https://TON-PROJET.supabase.co/functions/v1/rappels`.
 3. Menu **SQL Editor** → *New query* → colle **tout** `supabase/installation.sql` → **Run**.
