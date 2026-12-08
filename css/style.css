@@ -260,3 +260,11 @@ button[disabled] { opacity: .4; }
 .fin-ico { color: var(--accent); display: flex; justify-content: center; }
 .jour b .ico { color: var(--principal-texte); }
 .etoile { color: var(--accent); vertical-align: -0.1em; }
+/* Guides dépliables (page Montre) */
+.guide-bloc { border-top: 1px solid var(--bord); padding: 10px 0; }
+.guide-bloc summary { cursor: pointer; font-weight: 600; list-style: none; min-height: 32px; }
+.guide-bloc summary::-webkit-details-marker { display: none; }
+.guide-bloc summary::after { content: "›"; margin-left: auto; color: var(--doux); transition: transform .2s; }
+.guide-bloc[open] summary::after { transform: rotate(90deg); }
+.guide-bloc > div { padding-top: 6px; font-size: .92rem; }
+pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; padding: 10px; font-size: .75rem; white-space: pre-wrap; word-break: break-all; margin: 8px 0; }
