@@ -105,7 +105,7 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .exo.coche .nom { text-decoration: line-through; opacity: .6; }
 
 .ressenti { display: flex; gap: 6px; }
-.ressenti button { flex: 1; font-size: 1.5rem; padding: 6px 0; border-radius: 10px; border: 1.5px solid var(--bord); background: var(--carte); cursor: pointer; }
+.ressenti button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--texte); font-size: .68rem; padding: 8px 0 6px; border-radius: 10px; border: 1.5px solid var(--bord); background: var(--carte); cursor: pointer; }
 .ressenti button.actif { border-color: var(--principal); background: var(--principal-clair); }
 .ressenti-legende { display: flex; justify-content: space-between; font-size: .75rem; color: var(--doux); margin-top: 4px; }
 
@@ -122,7 +122,7 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
   border-top: 1px solid var(--bord); padding-bottom: env(safe-area-inset-bottom); z-index: 10;
 }
 .onglets a { flex: 1; text-align: center; padding: 8px 0 10px; font-size: .72rem; color: var(--doux); text-decoration: none; }
-.onglets a span { display: block; font-size: 1.35rem; }
+.onglets a span { display: flex; justify-content: center; height: 26px; align-items: center; }
 .onglets a.actif { color: var(--principal-texte); font-weight: 700; }
 .onglets a.actif span { transform: translateY(-1px); }
 .onglets a.actif::after { content: ""; display: block; width: 18px; height: 3px; border-radius: 3px; background: var(--accent); margin: 3px auto 0; }
@@ -201,7 +201,7 @@ button[disabled] { opacity: .4; }
 .menu-ligne:active { background: var(--fond); }
 .menu-ligne b { font-size: 1rem; }
 .menu-ligne .doux { font-size: .84rem; }
-.menu-icone { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--fond); font-size: 1.3rem; }
+.menu-icone { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--principal-clair); color: var(--principal-texte); }
 .rappel-ligne { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .rappel-ligne + .rappel-ligne { border-top: 1px solid var(--bord); }
 .guide { padding-left: 20px; margin: 0 0 12px; }
@@ -215,7 +215,7 @@ button[disabled] { opacity: .4; }
 .message-jour { background: var(--principal-clair); border-color: transparent; color: var(--principal-texte); font-size: .95rem; line-height: 1.45; }
 .raccourcis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .raccourcis a { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); color: var(--texte); text-decoration: none; font-size: .8rem; font-weight: 600; }
-.raccourcis span { width: 38px; height: 38px; border-radius: 12px; background: var(--principal); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 700; }
+.raccourcis span { width: 38px; height: 38px; border-radius: 12px; background: var(--principal-clair); color: var(--principal-texte); display: flex; align-items: center; justify-content: center; }
 .anneaux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; text-align: center; }
 .anneau svg { width: 100%; max-width: 96px; display: block; margin: 0 auto; }
 .anneau-nom { font-size: .85rem; font-weight: 600; }
@@ -249,3 +249,14 @@ button[disabled] { opacity: .4; }
 .repas-entete h3 { flex: 1; }
 .repas-entete .chevron { color: var(--doux); font-size: 1rem; width: 18px; text-align: center; }
 .repas-carte.reduit { padding-top: 12px; padding-bottom: 12px; }
+
+/* ---------- Icônes (Tabler) ---------- */
+.ico { display: inline-block; vertical-align: -0.22em; flex: none; }
+.titre-ico { display: flex; align-items: center; gap: 8px; }
+.titre-ico > .ico { color: var(--principal-texte); }
+.bouton .ico, .puce .ico, .puce-btn .ico, .segment .ico { margin-right: 3px; }
+.echanger { display: inline-flex; align-items: center; justify-content: center; }
+.ch-boutons button { display: flex; align-items: center; justify-content: center; }
+.fin-ico { color: var(--accent); display: flex; justify-content: center; }
+.jour b .ico { color: var(--principal-texte); }
+.etoile { color: var(--accent); vertical-align: -0.1em; }
