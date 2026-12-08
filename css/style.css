@@ -244,3 +244,8 @@ button[disabled] { opacity: .4; }
 .badge.prochain { border: 1px dashed var(--lilas); color: var(--principal-texte); background: transparent; }
 :root { --accent-texte: #c2410c; }
 @media (prefers-color-scheme: dark) { :root { --accent-texte: #fdba74; } .tuile { background: var(--fond); } }
+/* Repas repliables */
+.repas-entete { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 32px; }
+.repas-entete h3 { flex: 1; }
+.repas-entete .chevron { color: var(--doux); font-size: 1rem; width: 18px; text-align: center; }
+.repas-carte.reduit { padding-top: 12px; padding-bottom: 12px; }
