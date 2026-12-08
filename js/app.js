@@ -113,8 +113,8 @@
     const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
     Defil.verrou = true;
     Defil.page = page;
-    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page.startsWith("profil") ? "profil" : page)));
-    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
+    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page === "bilan" ? "accueil" : page.startsWith("profil") ? "profil" : page)));
+    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
     restaurerDefil(cible);
   }
@@ -276,7 +276,7 @@
             <button class="bouton petit" id="lancer">Lancer</button>`}
       </div>
 
-      <div class="carte"><h3>Ma semaine</h3><div class="bilan" id="bilan"><div class="doux">Chargement…</div></div></div>
+      <a class="carte carte-lien" href="#bilan"><div class="ligne" style="justify-content:space-between"><h3 style="margin:0">Ma semaine</h3><span class="lien-suite">Bilan détaillé ›</span></div><div class="bilan" id="bilan" style="margin-top:10px"><div class="doux">Chargement…</div></div></a>
 
       <a class="carte carte-lien" href="#repas"><h3>Calories de la semaine</h3><div id="barres-kcal" class="doux">Chargement…</div></a>
 
@@ -1359,7 +1359,7 @@
   }
 
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { restaurerDefil, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
+  window.AppAPI = { restaurerDefil, lundiDe, joursEntre, points, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
   // Retour dans l'appli (par ex. après la synchro de la montre) : on recharge les activités
   let dernierRetour = 0;
   document.addEventListener("visibilitychange", async () => {
