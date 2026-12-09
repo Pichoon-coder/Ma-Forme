@@ -385,3 +385,19 @@ pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius
 .barre-budget > div { height: 100%; background: #16a34a; border-radius: 99px; }
 .barre-budget.depasse > div { background: #dc2626; }
 details.carte summary { cursor: pointer; }
+
+/* ---------------- TICKETS DE CAISSE ---------------- */
+.bouton-ticket { display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.bouton.secondaire.bouton-ticket { margin-top: 10px; }
+.ticket-ligne { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--bord); }
+.carte h3 + .ticket-ligne, summary + .ticket-ligne { border-top: none; }
+.ticket-ligne input[type=checkbox] { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--principal); }
+.ticket-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ticket-texte > span { font-size: .8rem; font-family: ui-monospace, Menlo, monospace; color: var(--doux); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-texte select { margin: 0; padding: 6px 8px; font-size: .9rem; }
+.ticket-prix { flex: none; font-weight: 600; font-size: .9rem; }
+.ticket-brut { white-space: pre-wrap; font-size: .75rem; max-height: 300px; overflow: auto; }
+.ticket-note { padding: 6px 0; align-items: center; }
+.ticket-note .lien { padding: 0 0 0 6px; vertical-align: middle; }
+.charge-ticket { color: var(--principal-texte); animation: ticket-pulse 1.4s ease-in-out infinite; }
+@keyframes ticket-pulse { 50% { opacity: .35; } }
