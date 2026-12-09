@@ -10,6 +10,7 @@
   const A = () => window.AppAPI;
   const M = () => window.EcranMenus;
   const RC = () => window.RECETTES;
+  const T = () => window.EcranTickets;
   const RAYONS = [
     ["fruits_legumes", "Fruits et légumes", "apple"],
     ["boulangerie", "Boulangerie", "bread"],
@@ -110,6 +111,7 @@
     const pc = budget ? Math.min(100, (total / budget) * 100) : 0;
     const depasse = budget && total > budget;
     const chers = [...aAcheterL].sort((a, b) => b.prix - a.prix).slice(0, 3);
+    const depense = await T().depensesSemaine(vue.lundi);
 
     const ligne = (x) => `<label class="article ${coches.has(x.id) ? "coche" : ""}">
         <input type="checkbox" data-art="${x.id}" ${coches.has(x.id) ? "checked" : ""}>
@@ -126,6 +128,7 @@
         <div class="ligne-sb"><span>${vue.decal === 0 ? `Du ${dateFr(depuis, { weekday: "long", day: "numeric" })} à dimanche` : `Semaine du ${dateFr(vue.lundi, { day: "numeric", month: "long" })}`} · ${pr.personnes} pers.</span><b>${euros(total)}</b></div>
         ${budget ? `<div class="barre-budget ${depasse ? "depasse" : ""}"><div style="width:${pc}%"></div></div>
           <div class="ligne-sb doux" style="font-size:.85rem"><span>${depasse ? `${euros(total - budget)} au-dessus du budget` : `Reste ${euros(budget - total)} sur le budget`}</span><span>budget ${euros(budget)}${jours < 7 ? ` (${jours} j)` : ""}</span></div>` : `<p class="doux" style="margin:6px 0 0">Pas de budget fixé (questionnaire de goûts).</p>`}
+        ${depense ? `<p style="margin:8px 0 0">${I("receipt", 16)} Tickets de la semaine : <b>${euros(depense)}</b>${pr.budget ? ` sur ${euros(pr.budget)} de budget` : ""}</p>` : ""}
         ${coches.size ? `<p class="doux" style="margin:8px 0 0">Déjà dans le chariot : ${euros(total - reste)} · reste ${euros(reste)}</p>` : ""}
       </div>
       ${depasse ? `<div class="alerte">Les plus chers : ${chers.map((x) => `<b>${esc(x.nom.toLowerCase())}</b> (${euros(x.prix)})`).join(", ")}.
@@ -137,9 +140,11 @@
         <button class="bouton secondaire" id="partager">${I("share", 18)} Envoyer la liste</button>
         ${coches.size ? `<button class="bouton" id="fini">${I("check", 18)} Courses finies</button>` : ""}
       </div>
+      ${T().bouton("Importer le ticket de caisse", "bouton secondaire")}
       <p class="doux" style="margin:8px 4px 12px">Prix estimés avec des prix moyens de supermarché, pour les quantités utilisées dans les recettes (les emballages font souvent un peu plus). Les ingrédients des repas déjà notés comme mangés ne sont pas comptés.</p>`;
 
     brancherSemaine();
+    T().brancher("#courses");
     $$("[data-art]").forEach((c) => (c.onchange = async () => {
       const s = new Set(vue.plan.coches || []);
       c.checked ? s.add(c.dataset.art) : s.delete(c.dataset.art);
@@ -189,6 +194,11 @@
         <p style="margin-top:0">Coche ce que tu as à la maison. Ce ne sera pas dans la liste de courses, et les menus utiliseront ces produits en priorité.</p>
         <p class="doux" style="margin-bottom:0"><b>${pl.size}</b> produit${pl.size > 1 ? "s" : ""} coché${pl.size > 1 ? "s" : ""}. Les achats d'épicerie et de surgelés s'ajoutent tout seuls quand tu termines tes courses.</p>
       </div>
+      <div class="carte">
+        <p style="margin-top:0"><b>De retour des courses ?</b> Importe ton ticket (PDF de l'appli du magasin, ou photo du ticket papier) : l'appli coche ce que tu as acheté et note la dépense.</p>
+        ${T().bouton()}
+      </div>
+      <div id="derniers-tickets"></div>
       ${RAYONS.map(([id, nom]) => {
         const l = ing.filter(([, v]) => v[2] === id).sort((a, b) => a[1][0].localeCompare(b[1][0]));
         return l.length ? `<div class="carte"><h3 style="margin-top:0">${nom}</h3><div class="puces">${l.map(([k, v]) =>
@@ -202,6 +212,8 @@
     };
     $$("[data-pl]").forEach((c) => (c.onchange = enregistrer));
     A().$("#vider").onclick = () => { $$("[data-pl]").forEach((c) => (c.checked = false)); enregistrer(); };
+    T().brancher("#placard");
+    T().derniers(A().$("#derniers-tickets"));
   }
 
   window.EcranCourses = { afficher, placard, besoins };

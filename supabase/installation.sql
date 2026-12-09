@@ -294,3 +294,20 @@ grant all on public.menus_semaine to service_role;
 
 -- Placard : ce que l'utilisateur a déjà à la maison (liste d'ingrédients de js/recettes.js)
 alter table public.profils add column if not exists placard jsonb;
+
+-- Tickets de caisse importés (dépenses de courses, pour le budget)
+create table if not exists public.tickets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade default auth.uid(),
+  date date not null,
+  magasin text,
+  total numeric(8,2) not null,
+  lignes jsonb,
+  created_at timestamptz default now()
+);
+create index if not exists tickets_user_date on public.tickets (user_id, date);
+alter table public.tickets enable row level security;
+drop policy if exists "tickets perso" on public.tickets;
+create policy "tickets perso" on public.tickets for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.tickets to authenticated;
+grant all on public.tickets to service_role;

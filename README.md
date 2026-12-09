@@ -152,6 +152,7 @@ l'ancienne (il faut alors la recoller dans le raccourci).
 | Changer le nom, les minutes de cardio, le seuil d'IMC « sans sauts », l'inscription | `js/config.js` |
 | Changer le calcul des calories ou la liste des activités libres | `js/calories.js` |
 | Modifier l'écran des repas | `js/repas.js` |
+| Améliorer la lecture des tickets de caisse (mots reconnus pour chaque ingrédient) | `js/tickets.js` (tableau `ALIAS`, en haut) |
 | Ajouter, retirer ou modifier un exercice ou un matériel | `js/exercices.js` |
 | Changer les séries, répétitions et temps de repos par niveau | `js/programme.js` (tableau `RENFO`, en haut) |
 | Changer les couleurs | `css/style.css` (variables en haut) |
