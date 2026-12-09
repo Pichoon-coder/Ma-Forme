@@ -110,8 +110,6 @@
     const debut = lundiDe(etat.profil.date_depart);
     const titre = decalage === 0 ? "Cette semaine" : decalage === -1 ? "Semaine dernière" : `Semaine du ${dateFr(lundi, { day: "numeric", month: "long" })}`;
     ecran.innerHTML = `
-      <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#accueil" style="flex:none">‹ Accueil</a><span></span></div>
-      <h2 class="titre-ico">${I("chart-line", 24)} Bilan de la semaine</h2>
       <div class="nav-semaine">
         <button class="bouton petit secondaire" id="sem-prec" ${lundi <= debut ? "disabled" : ""} aria-label="Semaine précédente">‹</button>
         <div><b>${titre}</b><div class="doux">du ${dateFr(lundi, { day: "numeric", month: "short" })} au ${dateFr(ajouterJours(lundi, 6), { day: "numeric", month: "short" })}</div></div>

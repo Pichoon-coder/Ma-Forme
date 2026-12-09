@@ -16,7 +16,7 @@ const FICHIERS = [
   "./", "index.html", "manifest.json", "icone.svg", "icone-180.png", "icone-512.png",
   "css/style.css",
   "js/icones.js", "js/config.js", "js/exercices.js", "js/programme.js",
-  "js/chrono.js", "js/calories.js", "js/repas.js", "js/bilan.js", "js/recettes.js", "js/menus.js", "js/db.js", "js/app.js",
+  "js/chrono.js", "js/calories.js", "js/repas.js", "js/bilan.js", "js/recettes.js", "js/menus.js", "js/db.js", "js/app.js", "js/ajout.js",
   "data/ciqual.json",
 ];
 // Bibliothèques externes gardées aussi en copie
