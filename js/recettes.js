@@ -91,6 +91,8 @@ window.RECETTES = (function () {
     yaourt: ["Yaourt nature", 19593, "cremerie", 2.0, "lait", "piece:125"],
     yaourt_grec: ["Yaourt à la grecque", 19860, "cremerie", 4, "lait"],
     fromage_blanc: ["Fromage blanc 0 %", 19644, "cremerie", 2.5, "lait"],
+    petit_suisse: ["Petits-suisses nature", 19664, "cremerie", 4, "lait", "piece:60"],
+    camembert: ["Camembert", 12001, "cremerie", 10, "lait"],
     emmental: ["Emmental râpé", 12118, "cremerie", 10, "lait"],
     mozzarella: ["Mozzarella", 19590, "cremerie", 9, "lait"],
     feta: ["Feta", 12066, "cremerie", 14, "lait"],
@@ -148,6 +150,8 @@ window.RECETTES = (function () {
     banane: ["Bananes", 13005, "fruits_legumes", 2, "", "piece:120"],
     orange: ["Oranges", 13034, "fruits_legumes", 2.5, "", "piece:150"],
     kiwi: ["Kiwis", 13021, "fruits_legumes", 4, "", "piece:75"],
+    poire: ["Poires", 13037, "fruits_legumes", 3, "", "piece:170"],
+    clementine: ["Clémentines", 13024, "fruits_legumes", 3, "", "piece:60"],
     fruits_rouges: ["Fruits rouges (surgelés)", 13997, "surgeles", 9, ""],
   };
 
