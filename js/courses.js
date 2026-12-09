@@ -50,12 +50,17 @@
       }
     }
     return Object.entries(total).map(([id, g]) => {
-      const [nom, , rayon, prix, , unite] = RC().INGREDIENTS[id];
-      return { id, nom, rayon, g, prix: (g / 1000) * prix, unite: unite || "", recettes: [...recettes[id]] };
+      const [nom, , rayon, prix, , unite, achat] = RC().INGREDIENTS[id];
+      return { id, nom, rayon, g, prix: (g / 1000) * prix, unite: unite || "", achat: achat || "", recettes: [...recettes[id]] };
     });
   }
   // Quantité à acheter, arrondie vers le haut
   function aAcheter(x) {
+    // pain : en baguettes, boules ou paquets (« 250:baguette:baguettes »)
+    if (x.achat) {
+      const [poids, un, plusieurs] = x.achat.split(":"), n = Math.max(1, Math.ceil(x.g / Number(poids) - 0.15));
+      return n + " " + (n > 1 ? plusieurs : un);
+    }
     if (x.unite.startsWith("piece:")) { const n = Math.ceil(x.g / Number(x.unite.slice(6)) - 0.15); return Math.max(1, n) + (x.id === "oeufs" ? " œuf" + (n > 1 ? "s" : "") : ""); }
     const liquide = x.unite === "ml";
     if (x.g >= 1000) return (Math.ceil(x.g / 100) / 10).toLocaleString("fr-FR") + (liquide ? " L" : " kg");

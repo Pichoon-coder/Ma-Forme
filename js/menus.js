@@ -53,6 +53,9 @@
   };
   const REPAS_DESSERT = [["petit_dej", "Petit-déj"], ["dejeuner", "Déjeuner"], ["diner", "Dîner"], ["collation", "Collation"]];
   // Part de l'objectif du jour pour chaque repas (repères courants : 25 / 35 / 30 / 10 %)
+  // Pain préféré (sortes et formes définies dans recettes.js)
+  const PAIN_SORTES = [["", "Peu importe"], ...Object.entries(window.RECETTES.SORTES_PAIN).map(([k, v]) => [k, v[0]])];
+  const PAIN_FORMES = [["", "Peu importe"], ...Object.entries(window.RECETTES.FORMES_PAIN).map(([k, v]) => [k, v[0]])];
   const PARTS = { petit_dej: 25, dejeuner: 35, diner: 30, collation: 10 };
   const NOMS_REPAS = { petit_dej: "Petit-déjeuner", dejeuner: "Déjeuner", diner: "Dîner", collation: "Collation" };
 
@@ -185,7 +188,10 @@
         <label>Des plats ou aliments préférés ?</label>
         <div class="puces" id="puces-aime">${libres("aime_libres", pr.aime_autres)}</div>
         ${ajoutLibre("aime", "ex. : poulet, gratins, pâtes, curry")}
-        <label>Au petit-déjeuner</label>${puces("petit_dej", PETIT_DEJ, pr.petit_dej, "radio")}` },
+        <label>Au petit-déjeuner</label>${puces("petit_dej", PETIT_DEJ, pr.petit_dej, "radio")}
+        <label>Ton pain préféré</label>${puces("pain_sorte", PAIN_SORTES, pr.pain?.sorte || "", "radio")}
+        <label>Plutôt en…</label>${puces("pain_forme", PAIN_FORMES, pr.pain?.forme || "", "radio")}
+        <p class="doux" style="margin-bottom:0">Ce pain remplace celui des recettes (tartines, soupes, omelettes…) : calories et liste de courses suivent.</p>` },
       { ico: "calendar", titre: "Ton organisation", html: `
         <label>Le midi en semaine</label>${puces("dejeuner", DEJEUNER, pr.dejeuner, "radio")}
         <label class="puce" style="margin-top:12px;display:block"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Cuisiner le soir en double pour le lendemain midi</span></label>
@@ -270,6 +276,7 @@
         cuisines: f.getAll("cuisines"),
         aime_autres: [...f.getAll("aime_libres"), ...decouper($("#saisie-aime").value)].join(", "),
         petit_dej: f.get("petit_dej") || "sucre",
+        pain: { sorte: f.get("pain_sorte") || "", forme: f.get("pain_forme") || "" },
         dejeuner: f.get("dejeuner") || "maison",
         restes: !!f.get("restes"),
         collation: !!f.get("collation"),
