@@ -291,3 +291,6 @@ drop policy if exists "menus perso" on public.menus_semaine;
 create policy "menus perso" on public.menus_semaine for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.menus_semaine to authenticated;
 grant all on public.menus_semaine to service_role;
+
+-- Placard : ce que l'utilisateur a déjà à la maison (liste d'ingrédients de js/recettes.js)
+alter table public.profils add column if not exists placard jsonb;

@@ -103,12 +103,12 @@
   // appartient à un onglet ; certains onglets ont des sous-onglets en haut.
   const ONGLET_DE = (page) =>
     page === "accueil" ? "accueil"
-    : ["repas", "courses"].includes(page) || page.startsWith("menus") ? "manger"
+    : ["repas", "courses", "placard"].includes(page) || page.startsWith("menus") ? "manger"
     : ["sport", "guidee", "chrono"].includes(page) ? "bouger"
     : ["poids", "bilan", "regularite"].includes(page) ? "progres"
     : page.startsWith("profil") ? "profil" : "accueil";
   const SOUS_ONGLETS = {
-    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses"]],
+    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses", (pg) => pg === "courses" || pg === "placard"]],
     bouger: [["sport", "Séance", (pg) => pg === "sport" || pg === "guidee"], ["chrono", "Minuteur"]],
     progres: [["poids", "Poids"], ["bilan", "Bilan"], ["regularite", "Régularité"]],
   };
@@ -146,7 +146,7 @@
     const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
     Defil.verrou = true;
     Defil.page = page;
-    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: ecranCourses, menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
+    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: () => window.EcranCourses.afficher(), placard: () => window.EcranCourses.placard(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
     restaurerDefil(cible);
   }
@@ -462,27 +462,6 @@
     const ligne = (t, v) => `<div class="serie"><span>${t}</span><b>${v}</b></div>`;
     $("#series").innerHTML = (sansRepas ? "" : ligne("Repas notés d'affilée", `${serieRepas} jour${serieRepas > 1 ? "s" : ""}`)) +
       ligne("Semaines de sport complètes", serieSport) + ligne("Pesées sans oubli", `${seriePesee} semaine${seriePesee > 1 ? "s" : ""}`);
-  }
-
-  // ================================================================
-  //  MANGER › COURSES (à venir : étape 4 des menus)
-  // ================================================================
-  function ecranCourses() {
-    const bloc = (ico, titre, texte) => `<div class="menu-ligne bientot">
-        <span class="menu-icone" aria-hidden="true">${I(ico, 22)}</span>
-        <span style="flex:1"><b>${titre}</b><br><span class="doux">${texte}</span></span>
-        <span class="badge prochain">Bientôt</span>
-      </div>`;
-    ecran.innerHTML = `
-      <div class="carte">
-        <h3 class="titre-ico">${I("shopping-cart")} Ta liste de courses arrive bientôt</h3>
-        <p style="margin:0">Elle reprendra les ingrédients de tes menus de la semaine, moins ce que tu as déjà au placard. Elle sera rangée par rayon, avec un prix estimé à comparer à ton budget.</p>
-      </div>
-      <nav class="menu-profil">
-        ${bloc("fridge", "Mon placard", "Coche ce que tu as déjà à la maison")}
-        ${bloc("shopping-cart", "Ma liste par rayon", "Avec le total estimé et ton budget")}
-      </nav>
-      <a class="bouton secondaire" href="#menus-semaine">${I("calendar-week", 18)} Voir mes menus de la semaine</a>`;
   }
 
   // ================================================================
