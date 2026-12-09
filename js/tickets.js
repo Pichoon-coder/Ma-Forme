@@ -40,10 +40,10 @@
     bouillon: "bouillon", curry: "curry", paprika: "paprika", cumin: "cumin", thon: "thon", sardines: "sardine",
     mais: "mais|mais doux", olives: "olive", pesto: "pesto", amandes: "amande", noix: "noix|cerneau",
     noix_cajou: "noix cajou|cajou", compote: "compote",
-    pain: "baguette|pain|tradition|tradi", pain_complet: "pain complet", pain_mie_complet: "pain mie|pain mie complet|mie complet",
+    pain: "baguette|pain|tradition|tradi", pain_complet: "pain complet|pain grill complet", pain_mie_complet: "pain mie|pain mie complet|mie complet",
     pain_burger: "burger|pain burger|pain hamburger|buns", pain_pita: "pita|pain pita",
     oeufs: "oeuf", lait: "lait|lait demi|demi ecreme", yaourt: "yaourt|yogourt|yoghourt",
-    yaourt_grec: "yaourt grec|grecque", fromage_blanc: "fromage blanc|faisselle", emmental: "emmental",
+    yaourt_grec: "yaourt grec|grecque|skyr", fromage_blanc: "fromage blanc|faisselle", emmental: "emmental",
     mozzarella: "mozza|mozzarella", feta: "feta", chevre: "chevre|buche chevre", parmesan: "parmesan|parmigiano|grana",
     raclette: "raclette|reblochon", ricotta: "ricotta", fromage_tartiner: "fromage tartiner|carre frais|st moret",
     creme_legere: "creme|creme fraiche|creme legere", beurre: "beurre", jambon: "jambon", blanc_dinde: "blanc dinde",
@@ -62,11 +62,13 @@
     orange: "orange", kiwi: "kiwi", fruits_rouges: "fruit rouge|framboise|myrtille",
   };
   // produits qui contiennent un mot connu mais ne sont pas des ingrédients des recettes
-  const PAS_PLACARD = /\b(pain (au )?choc|pain raisin|chocolatine|croissant|brioche|chips|biscuit|gateau|cookie|bonbon|glace|soda|biere|vins?\b|jus\b|sirop|lessive|shampo|savon|dentifrice|papier|sacs?\b)/;
+  const PAS_PLACARD = /\b(pain (au )?choc|pain raisin|chocolatine|croissant|brioche|chips|biscuit|gateau|cookie|bonbon|glace|soda|biere|vins?\b|jus\b|sirop|pate pur|pate campagne|pate foie|rillette|terrine|lessive|shampo|savon|dentifrice|papier|sacs?\b)/;
   const VIDES = new Set("de du des la le les au aux et en a l d u x kg g gr cl ml lt bio uht pcs lot".split(" "));
   const normaliser = (s) => s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD")
     .replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, " ").trim();
-  const mots = (s) => normaliser(s).split(" ").filter((m) => m.length > 1 && !VIDES.has(m));
+  // abréviations courantes des tickets (U : « CR.LEG », « BLE CPLT »…)
+  const ABREV = { cr: "creme", cplt: "complet", cpl: "complet", grill: "grille" };
+  const mots = (s) => normaliser(s).split(" ").filter((m) => m.length > 1 && !VIDES.has(m)).map((m) => ABREV[m] || m);
   let ALIAS_MOTS = null;
   function aliasMots() {
     if (!ALIAS_MOTS) ALIAS_MOTS = Object.entries(ALIAS).flatMap(([id, v]) =>
@@ -118,7 +120,8 @@
       if (!magasin && /\b(hyper|super|marche) u\b|\bu express\b|\butile\b|^magasins? u\b/.test(n)) magasin = l.replace(/\s*\d.*$/, "").slice(0, 40);
       const p = l.match(PRIX_FIN);
       if (/\b(a payer|net a payer|montant du|total ttc)\b/.test(n) && p) { total = montant(p[1]); totalSur = true; continue; }
-      if (/\btotal\b/.test(n) && !/sous/.test(n) && p && !totalSur) { total = montant(p[1]); continue; }
+      // 1re ligne TOTAL (pas SOUS-TOTAL ni TOTAL TVA, qui viennent après sur les tickets U)
+      if (/\btotal\b/.test(n)) { if (!/sous|tva|ht\b/.test(n) && p && total === null) total = montant(p[1]); continue; }
       if (NON_ARTICLE.test(n)) { enAttente = null; continue; }
       const nom = p ? l.slice(0, p.index).trim() : l;
       const lettres = normaliser(nom).replace(/\b(x|kg|g|eur|e)\b/g, "").replace(/\s/g, "");
@@ -135,6 +138,8 @@
     }
     const lus = articles.filter((x) => x.prix !== null);
     lus.forEach((x) => (x.id = deviner(x.libelle)));
+    // tickets U : le nom du magasin n'est pas toujours écrit, seulement la ville
+    if (!magasin && /\bcarte u\b|magasin u\b/.test(normaliser(texte))) magasin = "U " + (lignes[0] || "").slice(0, 30);
     const somme = lus.reduce((s, x) => s + (x.prix || 0), 0) + remises.reduce((s, x) => s + x.prix, 0);
     return { articles: lus, remises, total: total ?? Math.round(somme * 100) / 100, date, magasin };
   }
