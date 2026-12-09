@@ -493,7 +493,7 @@
       if (type === "petit_dej" && pr.petit_dej !== "les_deux" && r.style !== pr.petit_dej) s -= 40;
       if (opts.tempsMax && opts.tempsMax < 60 && r.temps > opts.tempsMax) s -= 30;
       if (opts.gamelle && !r.gamelle) s -= 30;
-      if (opts.reste && r.reste) s += 2;
+      if (opts.reste && r.reste) s += 6;
       if (pr.regime === "flexi" && t.has("viande")) s -= 4;
       // ce qui est déjà au placard (hors basiques) : un petit plus
       if (ctx.pl) s += Math.min(3, Object.keys(r.ing).filter((id) => ctx.pl.has(id) && !BASIQUES.includes(id)).length * 0.75);
@@ -541,7 +541,7 @@
       const rv = veille?.r ? recette(veille.r) : null;
       if (!weekend && pr.dejeuner === "dehors") j.dejeuner = { dehors: true };
       else if (garde.dejeuner?._garde) { const { _garde, ...m } = garde.dejeuner; j.dejeuner = m; }
-      else if (pr.restes && rv && rv.reste && (!gamelle || rv.gamelle)) {
+      else if (pr.restes && rv && rv.reste && (!gamelle || rv.gamelle) && !(ancien?.figer && ajouterJours(lundi, i - 1) < ancien.figer && !veille.double)) {
         j.dejeuner = { r: rv.id, f: facteur(rv, cibles.dejeuner, "dejeuner"), reste: true };
         veille.double = true;
       } else j.dejeuner = prendre("dejeuner", { tempsMax, gamelle });
@@ -667,17 +667,23 @@
     Object.values(plan.jours).forEach((j) => ORDRE.forEach((t) => { if (j[t]?.r) utilise[j[t].r] = (utilise[j[t].r] || 0) + 1; }));
     const i = Object.keys(plan.jours).sort().indexOf(date), weekend = i >= 5;
     const ctx = contexte(pr, Math.random, utilise);
-    const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: type === "dejeuner" && !weekend && pr.dejeuner === "gamelle" });
+    const demain = plan.jours[ajouterJours(date, 1)], dl = demain?.dejeuner;
+    // le déjeuner du lendemain peut-il être les restes de ce dîner ?
+    const iDemain = i + 1, gamelleDemain = iDemain < 5 && pr.dejeuner === "gamelle";
+    const lienPossible = type === "diner" && pr.restes && dl && !dl.dehors && !dl.mange && !dl.verrou;
+    const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine,
+      gamelle: (type === "dejeuner" && !weekend && pr.dejeuner === "gamelle") || (lienPossible && gamelleDemain), reste: lienPossible });
     if (!r) return A().toast("Pas d'autre recette compatible.");
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
     plan.jours[date][type] = garnir({ r: r.id, f: facteur(r, cible, type), fruit: m.fruit, laitage: m.laitage }, type, pr, ctx);
-    // un dîner cuisiné en double : le déjeuner du lendemain suit
-    const demain = plan.jours[ajouterJours(date, 1)];
-    if (type === "diner" && m.double && demain?.dejeuner?.reste) {
-      const ancien = demain.dejeuner;
-      if (r.reste) { plan.jours[date].diner.double = true; demain.dejeuner = { r: r.id, f: 1, reste: true, fruit: ancien.fruit, laitage: ancien.laitage }; }
-      else demain.dejeuner = { ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)), fruit: ancien.fruit, laitage: ancien.laitage };
-      garnir(demain.dejeuner, "dejeuner", pr, ctx);
+    if (lienPossible && r.reste && (!gamelleDemain || r.gamelle)) {
+      // le nouveau dîner se garde : on en cuisine pour 2, le lendemain midi mange les restes
+      plan.jours[date].diner.double = true;
+      demain.dejeuner = garnir({ r: r.id, f: 1, reste: true, fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
+      if (!dl.reste || dl.r !== r.id) A().toast("Cuisine-le en double : demain midi, tu manges les restes.");
+    } else if (type === "diner" && dl?.reste && !dl.mange) {
+      // il ne se garde pas : le lendemain midi a une autre recette
+      demain.dejeuner = garnir({ ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)), fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
     }
     // un déjeuner « reste » remplacé : la veille n'est plus cuisinée en double
     if (type === "dejeuner" && m.reste) { const veille = plan.jours[ajouterJours(date, -1)]; if (veille?.diner) delete veille.diner.double; }
