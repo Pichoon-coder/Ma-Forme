@@ -80,14 +80,12 @@
   function afficher() {
     const { ecran, esc, nb } = A();
     if (!dispo()) {
-      ecran.innerHTML = `<h2 class="titre-ico">${I("chef-hat", 24)} Menus</h2>
-        <div class="alerte">Les menus demandent la mise à jour SQL : relance <b>installation.sql</b> dans Supabase (SQL Editor › New query › Run), puis recharge l'appli.</div>`;
+      ecran.innerHTML = `<div class="alerte">Les menus demandent la mise à jour SQL : relance <b>installation.sql</b> dans Supabase (SQL Editor › New query › Run), puis recharge l'appli.</div>`;
       return;
     }
     const pr = prefs();
     if (!pr) {
-      ecran.innerHTML = `<h2 class="titre-ico">${I("chef-hat", 24)} Menus</h2>
-        <div class="carte">
+      ecran.innerHTML = `<div class="carte">
           <h3 style="margin-top:0">Des menus pour toute la semaine</h3>
           <p>L'appli va te proposer chaque repas de la semaine, à la bonne quantité de calories, avec ce que tu aimes et ce que tu as déjà chez toi. Elle fera aussi la liste de courses avec un budget.</p>
           <p class="doux">Pour commencer, quelques questions sur tes goûts (2 minutes). Tout reste modifiable ensuite.</p>
@@ -103,7 +101,7 @@
       pr.allergies?.length ? "Allergies : " + libelles(ALLERGIES, pr.allergies).join(", ") : null,
     ].filter(Boolean);
     const degouts = [...libelles(DEGOUTS, pr.degouts), pr.degouts_autres].filter(Boolean);
-    ecran.innerHTML = `<h2 class="titre-ico">${I("chef-hat", 24)} Menus</h2>
+    ecran.innerHTML = `<h2 class="titre-ico" style="margin-top:4px">${I("chef-hat", 24)} Mes goûts et calories</h2>
       ${lienSemaine()}
       <div class="carte">
         <h3 class="titre-ico" style="margin-top:0">${I("flame")} Tes calories par repas</h3>
@@ -431,9 +429,7 @@
   function dessinerSemaine() {
     const { ecran, $, $$, esc, nb, ajouterJours, aujourdhui, dateFr } = A();
     const pr = prefs(), lundi = sem.lundi, plan = sem.plan, auj = aujourdhui();
-    const entete = `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#menus" style="flex:none">‹ Menus</a><span></span></div>
-      <h2 class="titre-ico">${I("calendar-week", 24)} Ma semaine</h2>
-      <div class="segment" style="margin-bottom:12px">
+    const entete = `<div class="segment" style="margin:4px 0 12px">
         <button data-decal="0" class="${sem.decal === 0 ? "actif" : ""}">Cette semaine</button>
         <button data-decal="1" class="${sem.decal === 1 ? "actif" : ""}">Semaine prochaine</button>
       </div>`;
@@ -474,7 +470,8 @@
         <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
         ${cartes}
         <button class="bouton secondaire" id="regenerer">${I("arrows-shuffle", 18)} Refaire la semaine</button>
-        <p class="doux" style="margin:4px 4px 12px">Les repas « gardés » ne bougent pas. Les quantités sont pour toi seul ; la liste de courses les multipliera par ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}.</p>`;
+        <p class="doux" style="margin:4px 4px 12px">Les repas « gardés » ne bougent pas. Les quantités sont pour toi seul ; la liste de courses les multipliera par ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}.</p>
+        <a class="menu-ligne carte" href="#menus" style="margin-bottom:12px"><span class="menu-icone" aria-hidden="true">${I("settings", 20)}</span><span style="flex:1"><b>Mes goûts et calories par repas</b><br><span class="doux">Modifier le questionnaire</span></span><span class="doux" aria-hidden="true">›</span></a>`;
     }
     $$("[data-decal]").forEach((b) => (b.onclick = () => { sem.decal = Number(b.dataset.decal); ecranSemaine(); }));
     $$("[data-jour]").forEach((b) => (b.onclick = () => { sem.jour = b.dataset.jour; dessinerSemaine(); }));
@@ -517,7 +514,7 @@
     return r ? { r: r.id, f: facteur(r, cible, type) } : { aucun: true };
   }
 
-  async function noterMange(date, type) {
+  async function noterMange(date, type, apres) {
     const { DB, toast } = A();
     const m = sem.plan.jours[date][type], r = recette(m.r), v = nutri(r, m.f);
     const c = (x) => Math.round((x / v.g) * 1000) / 10;   // pour 100 g
@@ -530,8 +527,9 @@
       m.mange = true;
       await sauver();
       toast(`Ajouté au journal : ${Math.round(v.kcal)} kcal`);
+      if (apres) return true;
       sem.detail ? ecranRecette() : dessinerSemaine();
-    } catch (e) { toast("Erreur : " + e.message, 5000); }
+    } catch (e) { toast("Erreur : " + e.message, 5000); return false; }
   }
 
   // Quantité lisible : 2 œufs, 200 ml, 150 g
@@ -578,5 +576,43 @@
     window.scrollTo(0, 0);
   }
 
-  window.EcranMenus = { afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  // ---------------- Pour l'écran Aujourd'hui et le bouton + ----------------
+  // Charge (si besoin) le menu de la semaine qui contient cette date
+  async function chargerPlan(date) {
+    const { DB, lundiDe, aujourdhui, ajouterJours } = A();
+    const lundi = lundiDe(date);
+    if (sem.lundi !== lundi || !sem.plan) {
+      const plan = await DB.lireMenu(lundi);
+      sem.lundi = lundi; sem.plan = plan; sem.jour = date; sem.detail = null;
+      sem.decal = Math.round((new Date(lundi + "T12:00:00") - new Date(lundiDe(aujourdhui()) + "T12:00:00")) / (7 * 864e5));
+    }
+    await chargerCiqual();
+    return sem.plan;
+  }
+  // Repas prévus ce jour-là : [{ type, nom, kcal, mange, reste, double, dehors, aucun, gamelle }]
+  async function repasDuJour(date) {
+    if (!dispo() || !prefs()) return null;
+    const plan = await chargerPlan(date);
+    const j = plan?.jours?.[date];
+    if (!j) return null;
+    const pr = prefs(), cibles = {};
+    repartition(pr).repas.forEach((x) => (cibles[x.id] = x.kcal));
+    const weekend = [0, 6].includes(new Date(date + "T12:00:00").getDay());
+    return ORDRE.filter((t) => j[t]).map((t) => {
+      const m = j[t], r = !m.dehors && !m.aucun ? recette(m.r) : null;
+      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], kcal: r ? Math.round(nutri(r, m.f).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && !weekend && pr.dejeuner === "gamelle" };
+    });
+  }
+  async function noterDepuis(date, type) {
+    await chargerPlan(date);
+    if (!sem.plan?.jours?.[date]?.[type]) return false;
+    return noterMange(date, type, true);
+  }
+  async function voirRecette(date, type) {
+    await chargerPlan(date);
+    sem.jour = date; sem.detail = { date, type };
+    if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
+  }
+
+  window.EcranMenus = { repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();

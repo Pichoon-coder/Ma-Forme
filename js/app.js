@@ -99,22 +99,54 @@
   });
 
   // ---------------- Navigation ----------------
+  // 4 onglets en bas (+ le bouton « + » au centre). Chaque page (le #… de l'adresse)
+  // appartient à un onglet ; certains onglets ont des sous-onglets en haut.
+  const ONGLET_DE = (page) =>
+    page === "accueil" ? "accueil"
+    : ["repas", "courses"].includes(page) || page.startsWith("menus") ? "manger"
+    : ["sport", "guidee", "chrono"].includes(page) ? "bouger"
+    : ["poids", "bilan", "regularite"].includes(page) ? "progres"
+    : page.startsWith("profil") ? "profil" : "accueil";
+  const SOUS_ONGLETS = {
+    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses"]],
+    bouger: [["sport", "Séance", (pg) => pg === "sport" || pg === "guidee"], ["chrono", "Minuteur"]],
+    progres: [["poids", "Poids"], ["bilan", "Bilan"], ["regularite", "Régularité"]],
+  };
+  const TITRES = { manger: "Manger", bouger: "Bouger", progres: "Progrès", profil: "Profil" };
+  function majEntete(page) {
+    const onglet = ONGLET_DE(page), p = etat.profil;
+    const titre = document.getElementById("titre-appli"), sur = document.getElementById("sur-titre");
+    if (onglet === "accueil") { titre.textContent = `Bonjour ${p.prenom || ""}`.trim(); sur.textContent = dateFr(aujourdhui(), { weekday: "long", day: "numeric", month: "long" }); }
+    else {
+      titre.textContent = TITRES[onglet];
+      if (onglet === "profil") sur.innerHTML = `<a href="#accueil" class="lien-retour">‹ Aujourd'hui</a>`;
+      else sur.textContent = dateFr(aujourdhui(), { weekday: "long", day: "numeric", month: "long" });
+    }
+    const av = document.getElementById("avatar");
+    av.hidden = onglet === "profil";
+    av.textContent = (p.prenom || "?").trim().charAt(0).toUpperCase();
+    const sous = SOUS_ONGLETS[onglet], nav = document.getElementById("sous-onglets");
+    nav.hidden = !sous;
+    if (sous) nav.innerHTML = sous.map(([pg, nom, actif]) => `<a href="#${pg}" class="${(actif ? actif(page) : pg === page) ? "actif" : ""}">${nom}</a>`).join("");
+    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === onglet));
+  }
+
   async function router() {
     detruireGraphes();
     if (window.Chrono?.actif) window.Chrono.actif.vue = null;  // le chrono continue en fond
+    window.Ajout?.fermer();
     if (!etat.user) return ecranConnexion();
     if (!etat.profil) { document.body.classList.remove("sans-entete"); return ecranProfil(true); }
     const page = (location.hash || "#accueil").slice(1);
-    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === page));
     document.getElementById("onglets").hidden = false;
     document.body.classList.remove("sans-entete");
+    majEntete(page);
     // même écran redessiné (action, changement de séance, retour dans l'appli) : on garde la position
     const memo = Defil.pos[page];
     const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
     Defil.verrou = true;
     Defil.page = page;
-    document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === (page === "guidee" || page === "chrono" ? "sport" : page === "bilan" ? "accueil" : page.startsWith("profil") ? "profil" : page.startsWith("menus") ? "menus" : page)));
-    ({ accueil: ecranAccueil, poids: ecranPoids, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
+    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: ecranCourses, menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
     restaurerDefil(cible);
   }
@@ -202,26 +234,14 @@
     return cands.filter((c) => c.poids < s.actuel - 0.01 && c.poids > s.objectif - 0.01).sort((a, b) => b.poids - a.poids)[0] || null;
   }
 
-  function anneau(label, valeur, sur, part, couleur) {
-    const C2 = 2 * Math.PI * 40, d = (C2 * Math.max(0, Math.min(1, part))).toFixed(1);
-    return `<div class="anneau"><svg viewBox="0 0 100 100" role="img" aria-label="${esc(label)} : ${esc(valeur)} ${esc(sur)}">
-      <circle cx="50" cy="50" r="40" fill="none" stroke="var(--principal-clair)" stroke-width="10"/>
-      <circle cx="50" cy="50" r="40" fill="none" stroke="${couleur}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${d} ${C2.toFixed(1)}" transform="rotate(-90 50 50)"/>
-      <text x="50" y="50" text-anchor="middle" font-size="18" font-weight="700" fill="currentColor">${esc(valeur)}</text>
-      <text x="50" y="67" text-anchor="middle" font-size="11" fill="var(--doux)">${esc(sur)}</text></svg><div class="anneau-nom">${esc(label)}</div></div>`;
-  }
-
   function ecranAccueil() {
     const p = etat.profil, s = stats();
     const pesee = prochainePesee(), auj = aujourdhui();
     const lieu = etat.lieuSport || p.lieu || "maison";
     const seance = P.seanceDuJour(p, auj, s.actuel, lieu, { ...choixDuJour(auj, lieu).actuel, cardioFait: cardioFait(auj), renfoFait: renfoFait(auj) });
     const faite = etat.seances.find((x) => x.date === auj && x.terminee);
-    const bg = badges(s), gagnes = bg.filter((b) => b.ok);
-    const etape = prochaineEtape(s);
     const rapide = s.rythme && s.rythme > C.rythmeMaxConseille;
     const joursSport = p.jours_sport || [1, 3, 5];
-    const lundi = lundiDe(auj);
     const peseeAujourdhui = pesee === auj && !etat.pesees.some((x) => x.date === auj);
 
     // Prochaine séance si aujourd'hui = repos ou déjà faite
@@ -234,122 +254,166 @@
     }
     const sante = (etat.sante || []).find((x) => x.date === auj);
     const lienMontre = p.cle_sante ? LIEN_SYNCHRO : "#profil-montre";
+    const objPas = C.objectifPas || OBJECTIF_PAS;
+    const pts = s.pts, der = pts[pts.length - 1], avant = pts[pts.length - 2];
+    const dPoids = avant ? der.poids - avant.poids : null;
 
     ecran.innerHTML = `
-      <div class="salut"><h2>Bonjour ${esc(p.prenom || "")}</h2>
-        <div class="doux">${dateFr(auj, { weekday: "long", day: "numeric", month: "long" })} · semaine ${Math.floor(s.semaines) + 1}</div></div>
-      <div class="carte message-jour" id="message-jour">…</div>
-
-      <div class="raccourcis">
-        <a href="#poids"><span>${I("scale", 22)}</span>Pesée</a>
-        <a href="#repas"><span>${I("tools-kitchen-2", 22)}</span>Repas</a>
-        <a href="#sport"><span>${I("player-play", 22)}</span>Séance</a>
-        <a href="${lienMontre}"><span>${I("device-watch", 22)}</span>Montre</a>
-      </div>
-
-      <a class="carte carte-lien" href="#repas">
-        <h3>Ma journée</h3>
-        <div class="anneaux" id="anneaux">${anneau("Calories", "…", "", 0, "var(--accent)")}${anneau("Sport", "…", "", 0, "#4f46e5")}${anneau("Repas", "…", "", 0, "var(--lilas)")}</div>
-        <div class="pied-carte"><span>Montre : <b>${sante?.pas ? Number(sante.pas).toLocaleString("fr-FR") + " pas" : "—"}</b></span>
-          <span>Pesée : <b>${peseeAujourdhui ? "aujourd'hui" : pesee === auj ? "faite" : dateFr(pesee, { weekday: "long" })}</b></span></div>
+      <a class="carte mise-en-avant carte-lien hero" href="#repas" id="hero">
+        <div class="hero-anneau">${anneauHero(0, "…", "kcal restantes")}</div>
+        <div style="flex:1;min-width:0"><div class="doux">Objectif du jour</div><div class="moyen">…</div></div>
       </a>
 
-      <div class="carte mise-en-avant">
-        <div class="doux">Perdu depuis le ${dateFr(p.date_depart)}</div>
-        <div class="grand">${s.perdu >= 0 ? "−" : "+"}${nb(Math.abs(s.perdu))} kg</div>
-        <div>${nb(s.actuel)} kg · IMC ${nb(s.imc)} · ${s.rythme == null ? "rythme à venir" : signe(-s.rythme, 2) + " kg/sem."}</div>
-        <div class="barre"><div style="width:${s.progression}%"></div></div>
-        <div class="doux">${nb(s.progression, 0)} % du chemin vers ${nb(s.objectif)} kg${s.dateObjectif ? ` · estimé ${dateFr(s.dateObjectif, { month: "short", year: "numeric" })}` : ""}</div>
-        ${etape ? `<div class="etape">Prochaine étape : <b>${etape.nom}</b> · encore <b>${nb(s.actuel - etape.poids)} kg</b></div>` : ""}
+      <div class="grille">
+        <a class="carte carte-lien" href="${lienMontre}">
+          <div class="ligne-ico"><div class="ico-tuile petite t-ciel">${I("walk", 20)}</div><div><div class="doux">Pas</div><b>${sante?.pas ? Number(sante.pas).toLocaleString("fr-FR") : "—"}</b></div></div>
+          <div class="mini-barre"><div style="width:${Math.min(100, ((sante?.pas || 0) / objPas) * 100)}%"></div></div>
+          <div class="doux" style="margin-top:4px">${sante?.pas ? `objectif ${objPas.toLocaleString("fr-FR")}` : p.cle_sante ? "synchroniser la montre" : "relier ma montre"}</div>
+        </a>
+        <a class="carte carte-lien" href="#poids">
+          <div class="ligne-ico"><div class="ico-tuile petite t-indigo">${I("scale", 20)}</div><div><div class="doux">Poids</div><b>${nb(s.actuel)} kg</b></div></div>
+          ${dPoids == null ? `<div class="doux" style="margin-top:10px">objectif ${nb(s.objectif)} kg</div>` : `<div class="${dPoids <= 0 ? "vert-gras" : "orange-gras"}">${dPoids <= 0 ? "▼" : "▲"} ${nb(Math.abs(dPoids))} kg</div>`}
+          <div class="doux" style="margin-top:2px">${peseeAujourdhui ? "pesée aujourd'hui" : der.date === auj ? "pesé aujourd'hui" : "depuis la pesée d'avant"}</div>
+        </a>
       </div>
+
+      ${peseeAujourdhui ? `<div class="carte ligne-ico"><div class="ico-tuile t-indigo">${I("scale", 22)}</div><div style="flex:1"><b>C'est le jour de la pesée</b><div class="doux">Le matin à jeun, avant le petit-déjeuner.</div></div><button class="bouton petit" id="peser" style="flex:none">Me peser</button></div>` : ""}
       ${rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}
 
-      ${peseeAujourdhui ? `<div class="carte"><h3 class="titre-ico">${I("scale")} C'est le jour de la pesée !</h3><a class="bouton" href="#poids">Saisir mon poids</a></div>` : ""}
+      <div class="titre-section"><h2>Ma journée</h2><a href="#menus-semaine">Voir la semaine ›</a></div>
+      <div class="carte frise" id="frise"><p class="doux" style="margin:0">Chargement…</p></div>
+      <div class="carte message-jour" id="message-jour" hidden></div>`;
 
-      <div class="carte seance-accueil">
-        ${faite ? `<div style="flex:1"><h3>Séance du jour terminée</h3><div class="vert"><b>${I("circle-check", 18)} Bravo !</b> ${faite.duree_min || "?"} min</div>
-            ${prochaine ? `<div class="doux">Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)}</div>` : ""}</div>`
-        : seance.type === "repos" ? `<div style="flex:1"><h3>Aujourd'hui : récupération</h3>
-            <div class="doux">${prochaine ? `Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)} (≈ ${prochaine.s.dureeEstimee} min)` : "Une marche tranquille fait du bien."}</div></div>
-            <a class="bouton petit secondaire" href="#sport">Voir</a>`
-        : `<div style="flex:1"><h3>${esc(seance.titre)}</h3><div class="doux">≈ ${seance.dureeEstimee} min · ${seance.lieu === "salle" ? "en salle" : "à la maison"}</div></div>
-            <button class="bouton petit" id="lancer">Lancer</button>`}
-      </div>
+    $("#peser") && ($("#peser").onclick = () => window.Ajout.pesee());
+    remplirAccueil({ p, s, auj, seance, faite, peseeAujourdhui, prochaine });
+  }
 
-      <a class="carte carte-lien" href="#bilan"><div class="ligne" style="justify-content:space-between"><h3 style="margin:0">Ma semaine</h3><span class="lien-suite">Bilan détaillé ›</span></div><div class="bilan" id="bilan" style="margin-top:10px"><div class="doux">Chargement…</div></div></a>
+  const OBJECTIF_PAS = 8000;   // modifiable dans config.js : objectifPas: 10000
+  function anneauHero(part, valeur, legende) {
+    const C2 = 2 * Math.PI * 46, d = (C2 * Math.max(0, Math.min(1, part))).toFixed(1);
+    return `<svg viewBox="0 0 112 112" role="img" aria-label="${esc(valeur)} ${esc(legende)}">
+      <circle cx="56" cy="56" r="46" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="11"/>
+      ${part > 0 ? `<circle cx="56" cy="56" r="46" fill="none" stroke="${part > 1 ? "#fca5a5" : "#fb923c"}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${d} ${C2.toFixed(1)}" transform="rotate(-90 56 56)"/>` : ""}
+      <text x="56" y="55" text-anchor="middle" fill="#fff" font-size="23" font-weight="800">${esc(valeur)}</text>
+      <text x="56" y="73" text-anchor="middle" fill="#c7d2fe" font-size="10.5">${esc(legende)}</text></svg>`;
+  }
 
-      <a class="carte carte-lien" href="#repas"><h3>Calories de la semaine</h3><div id="barres-kcal" class="doux">Chargement…</div></a>
+  const REPAS_JOUR = [
+    { id: "petit_dej", nom: "Petit-déj", heure: "7 h", icone: "coffee" },
+    { id: "dejeuner", nom: "Déjeuner", heure: "12 h", icone: "tools-kitchen-2" },
+    { id: "collation", nom: "Collation", heure: "16 h", icone: "apple" },
+    { id: "diner", nom: "Dîner", heure: "20 h", icone: "moon" },
+  ];
 
-      <a class="carte carte-lien" href="#poids"><h3>Mon poids</h3><div class="graphe mini"><canvas id="g-mini"></canvas></div>
-        <div class="doux" id="tendance"></div></a>
+  async function remplirAccueil(c) {
+    const { auj, seance, faite, peseeAujourdhui, prochaine } = c;
+    let jour = null, plan = null, sansRepas = false;
+    try { jour = await window.EcranRepas.donneesJour(auj); } catch (e) { sansRepas = true; }
+    try { plan = await window.EcranMenus.repasDuJour(auj); } catch (e) { plan = null; }
+    if (!ecran.querySelector("#frise")) return;   // on a changé d'écran entre-temps
 
-      <div class="carte"><h3>Ma régularité</h3><div id="calendrier" class="doux">Chargement…</div></div>
+    // ---- Calories du jour
+    const hero = $("#hero");
+    if (sansRepas) hero.innerHTML = `<div class="hero-anneau">${anneauHero(0, "—", "kcal")}</div><div style="flex:1"><div class="doux">Suivi des repas à activer : relance installation.sql dans Supabase.</div></div>`;
+    else {
+      const depasse = jour.restant < 0;
+      hero.innerHTML = `<div class="hero-anneau">${anneauHero(jour.mange / Math.max(1, jour.budget), Math.round(Math.abs(jour.restant)).toLocaleString("fr-FR"), depasse ? "kcal en trop" : "kcal restantes")}</div>
+        <div style="flex:1;min-width:0">
+          <div class="doux">Objectif du jour</div><div class="moyen">${Math.round(jour.budget).toLocaleString("fr-FR")} kcal</div>
+          <div class="chiffres">
+            <div><div class="doux">Mangé</div><b>${Math.round(jour.mange).toLocaleString("fr-FR")}</b></div>
+            ${jour.brule ? `<div><div class="doux">Sport</div><b>+${Math.round(jour.brule).toLocaleString("fr-FR")}</b></div>` : ""}
+            <div><div class="doux">Protéines</div><b>${Math.round(jour.macros[0])} g</b></div>
+          </div>
+        </div>`;
+    }
 
+    // ---- Ma journée : repas prévus + séance, dans l'ordre de l'heure
+    const entrees = jour?.entrees || [];
+    const etapes = [];
+    const etape = (ico, coul, quand, quoi, info, actions, fait) => `<div class="etape-j ${fait ? "fait" : ""}">
+        <div class="ico-tuile ${coul}">${I(ico, 22)}</div>
+        <div style="flex:1;min-width:0"><div class="quand">${quand}</div><div class="quoi">${quoi}</div>${info ? `<div class="doux">${info}</div>` : ""}${actions ? `<div class="actions">${actions}</div>` : ""}</div>
+      </div>`;
+    REPAS_JOUR.forEach((r) => {
+      const prevu = plan?.find((x) => x.type === r.id);
+      const notes = entrees.filter((e) => e.repas === r.id);
+      const kcalNote = Math.round(notes.reduce((t, e) => t + Number(e.kcal || 0), 0));
+      if (!prevu && !notes.length && r.id === "collation") return;
+      const fait = !!prevu?.mange || notes.length > 0;
+      const quand = r.nom + " · " + r.heure + (r.id === "dejeuner" && prevu?.gamelle ? " · gamelle" : "");
+      let quoi, info = "", actions = "";
+      if (prevu?.dehors) { quoi = "Cantine ou restaurant"; info = fait ? `${kcalNote} kcal notées` : `vise environ ${prevu.kcal} kcal`; }
+      else if (prevu && !prevu.aucun && (prevu.mange || !notes.length)) {
+        quoi = `<button data-recette="${r.id}">${esc(prevu.nom)}</button>`;
+        info = fait ? `${(kcalNote || prevu.kcal).toLocaleString("fr-FR")} kcal · noté` : [`${prevu.kcal.toLocaleString("fr-FR")} kcal`, prevu.reste ? "reste du dîner d'hier" : null, prevu.double ? "cuisiner pour 2 (demain midi)" : null].filter(Boolean).join(" · ");
+      } else if (notes.length) { quoi = esc(notes.slice(0, 2).map((e) => e.nom).join(", ") + (notes.length > 2 ? ` et ${notes.length - 2} autre${notes.length > 3 ? "s" : ""}` : "")); info = `${kcalNote.toLocaleString("fr-FR")} kcal · noté${prevu && !prevu.aucun && !prevu.dehors ? " (hors menu)" : ""}`; }
+      else quoi = "Rien de noté";
+      if (!fait && !sansRepas) actions = prevu && !prevu.aucun && !prevu.dehors
+        ? `<button class="bouton petit" data-mange="${r.id}">${I("check", 16)} J'ai mangé ça</button><button class="bouton petit secondaire" data-ajout="${r.id}">Autre chose</button>`
+        : `<button class="bouton petit secondaire" data-ajout="${r.id}">${I("plus", 16)} Noter</button>`;
+      etapes.push(etape(fait ? "check" : r.icone, fait ? "t-vert" : "t-orange", quand, quoi, info, actions, fait));
+      if (r.id === "collation" || (r.id === "dejeuner" && !plan?.some((x) => x.type === "collation") && !entrees.some((e) => e.repas === "collation"))) etapes.push(etapeSeance());
+    });
+    function etapeSeance() {
+      if (faite) return etape("check", "t-vert", "Séance", "Séance terminée, bravo !", `${faite.duree_min || "?"} min${prochaine ? ` · prochaine ${dateFr(prochaine.date, { weekday: "long" })}` : ""}`, "", true);
+      if (seance.type === "repos") return etape("zzz", "t-gris", "Séance", "Récupération", prochaine ? `Prochaine : ${dateFr(prochaine.date, { weekday: "long" })} · ${esc(prochaine.s.titre)}` : "Une marche tranquille fait du bien.", "");
+      return etape("barbell", "t-indigo", "Séance · " + (seance.lieu === "salle" ? "en salle" : "à la maison"), esc(seance.titre), `≈ ${seance.dureeEstimee} min`, `<button class="bouton petit" id="lancer">${I("player-play", 16)} Démarrer</button><a class="bouton petit secondaire" href="#sport">Voir</a>`);
+    }
+    const pr = window.EcranMenus.aDesPreferences();
+    const invitation = !pr ? `<a class="menu-ligne" href="#menus" style="border-top:1px solid var(--bord);margin:12px -14px -14px;padding:12px 14px"><span class="menu-icone">${I("chef-hat", 20)}</span><span style="flex:1"><b>Des menus prêts pour chaque jour</b><br><span class="doux">Réponds au questionnaire de goûts (2 min)</span></span><span class="doux">›</span></a>`
+      : !plan ? `<a class="menu-ligne" href="#menus-semaine" style="border-top:1px solid var(--bord);margin:12px -14px -14px;padding:12px 14px"><span class="menu-icone">${I("calendar-week", 20)}</span><span style="flex:1"><b>Préparer mes menus de la semaine</b><br><span class="doux">L'appli choisit les recettes à tes calories</span></span><span class="doux">›</span></a>` : "";
+    $("#frise").innerHTML = etapes.join("") + invitation;
+
+    $("#lancer") && ($("#lancer").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
+    $$("[data-recette]").forEach((b) => (b.onclick = () => window.EcranMenus.voirRecette(auj, b.dataset.recette)));
+    $$("[data-ajout]").forEach((b) => (b.onclick = () => window.Ajout.aliment(b.dataset.ajout)));
+    $$("[data-mange]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      if (await window.EcranMenus.noterDepuis(auj, b.dataset.mange)) router(); else b.disabled = false;
+    }));
+
+    // ---- Petit conseil du jour
+    const h = new Date().getHours();
+    const nbRepas = ["petit_dej", "dejeuner", "diner"].filter((x) => entrees.some((e) => e.repas === x)).length;
+    const lundi = lundiDe(auj);
+    const endSem = [...Array(7)].map((_, i) => ajouterJours(lundi, i)).filter((j) => j <= auj).reduce((t, j) => t + enduranceDu(j), 0);
+    let msg = null;
+    if (!sansRepas && h >= 21 && nbRepas < 3) msg = "N'oublie pas de noter ton dîner pour garder un bilan juste.";
+    else if (faite) msg = "Séance faite, bravo. Pense à bien t'hydrater et à manger des protéines ce soir.";
+    else if (seance.type === "repos" && !peseeAujourdhui) msg = endSem < 150 ? `Jour de repos. ${150 - endSem} min d'endurance restent pour atteindre 150 min cette semaine : une marche de ${Math.min(30, 150 - endSem)} min aiderait.` : "Objectif d'endurance de la semaine atteint. Profite de ta journée de récupération.";
+    if (msg) { $("#message-jour").textContent = msg; $("#message-jour").hidden = false; }
+  }
+
+  // ================================================================
+  //  PROGRÈS › RÉGULARITÉ (calories de la semaine, calendrier, séries)
+  // ================================================================
+  function ecranRegularite() {
+    const s = stats(), bg = badges(s), gagnes = bg.filter((b) => b.ok);
+    ecran.innerHTML = `
+      <div class="carte"><h3>Calories de la semaine</h3><div id="barres-kcal" class="doux">Chargement…</div></div>
+      <div class="carte"><h3>Ma régularité (13 semaines)</h3><div id="calendrier" class="doux">Chargement…</div></div>
       <div class="carte"><h3>Séries et étapes</h3><div id="series"></div>
         <div class="badges" style="margin-top:10px">${gagnes.map((b) => `<span class="badge gagne">${b.nom}</span>`).join("")}
         ${bg.find((b) => !b.ok) ? `<span class="badge prochain">prochain : ${bg.find((b) => !b.ok).nom}</span>` : ""}</div>
       </div>`;
-
-    $("#lancer") && ($("#lancer").onclick = () => { etat.seanceGuidee = seance; location.hash = "#guidee"; });
-    dessinerGraphe("g-mini", s, "accueil");
-    if (etape && s.rythme > 0.05) $("#tendance").textContent = `À ce rythme, ${etape.nom} vers le ${dateFr(ajouterJours(s.dernier.date, Math.round(((s.actuel - etape.poids) / s.rythme) * 7)), { day: "numeric", month: "long" })}`;
-    remplirAccueil({ p, s, auj, lundi, seance, faite, joursSport, peseeAujourdhui, prochaine });
+    remplirRegularite(s);
   }
 
-  async function remplirAccueil(c) {
-    const { p, s, auj, lundi, seance, faite, joursSport, peseeAujourdhui } = c;
+  async function remplirRegularite(s) {
+    const p = etat.profil, auj = aujourdhui(), lundi = lundiDe(auj), joursSport = p.jours_sport || [1, 3, 5];
     const debutCal = ajouterJours(lundi, -84);
-    let repas = [], jour = null, sansRepas = false;
-    try { [repas, jour] = await Promise.all([DB.repasPeriode(debutCal), window.EcranRepas.donneesJour(auj)]); }
-    catch (e) { sansRepas = true; }
-    if (!ecran.querySelector("#anneaux")) return;   // on a changé d'écran entre-temps
-
+    const peseeAujourdhui = prochainePesee() === auj && !etat.pesees.some((x) => x.date === auj);
+    let repas = [], sansRepas = false;
+    try { repas = await DB.repasPeriode(debutCal); } catch (e) { sansRepas = true; }
+    if (!ecran.querySelector("#calendrier")) return;
     const kcalJour = {}, repasJour = {};
     repas.forEach((r) => { kcalJour[r.date] = (kcalJour[r.date] || 0) + Number(r.kcal || 0); (repasJour[r.date] ||= new Set()).add(r.repas); });
-    const principaux = (j) => ["petit_dej", "dejeuner", "diner"].filter((x) => repasJour[j]?.has(x)).length;
     const objectifKcal = window.Calories.objectif(p, s.actuel).valeur;
-
-    // ---- Anneaux
-    const minSport = minutesSport(auj);
-    const cibleSport = seance.type === "repos" ? 30 : Math.max(seance.dureeEstimee || 30, 10);
-    const nbRepas = principaux(auj);
-    $("#anneaux").innerHTML =
-      (sansRepas ? anneau("Calories", "—", "", 0, "var(--accent)") : anneau("Calories", Math.round(jour.mange).toLocaleString("fr-FR"), "/ " + Math.round(jour.budget).toLocaleString("fr-FR"), jour.mange / jour.budget, jour.mange > jour.budget ? "#dc2626" : "var(--accent)")) +
-      anneau("Sport", String(minSport), `/ ${cibleSport} min`, minSport / cibleSport, "#4f46e5") +
-      anneau("Repas", String(nbRepas), "/ 3", nbRepas / 3, "var(--lilas)");
-
-    // ---- Message du jour
-    const h = new Date().getHours();
-    const endSem = [...Array(7)].map((_, i) => ajouterJours(lundi, i)).filter((j) => j <= auj).reduce((t, j) => t + enduranceDu(j), 0);
-    let msg;
-    if (peseeAujourdhui) msg = "C'est le jour de la pesée : le matin à jeun, avant le petit-déjeuner.";
-    else if (seance.type !== "repos" && !faite && h < 21) msg = `Ta séance « ${seance.titre} » t'attend, environ ${seance.dureeEstimee} min. Tu peux la lancer d'ici.`;
-    else if (!sansRepas && h >= 21 && nbRepas < 3) msg = "N'oublie pas de noter ton dîner pour garder un bilan juste.";
-    else if (!sansRepas && h >= 14 && nbRepas === 0) msg = "Aucun repas noté aujourd'hui : quelques secondes suffisent dans l'onglet Repas.";
-    else if (faite) msg = "Séance faite, bravo. Pense à bien t'hydrater et à manger des protéines ce soir.";
-    else if (endSem < 150) msg = `Jour de repos. ${150 - endSem} min d'endurance restent pour atteindre 150 min cette semaine : une marche de ${Math.min(30, 150 - endSem)} min aiderait.`;
-    else msg = "Objectif d'endurance de la semaine atteint. Profite de ta journée de récupération.";
-    $("#message-jour").textContent = msg;
-
-    // ---- Ma semaine vs semaine dernière
     const semaine = (l) => [...Array(7)].map((_, i) => ajouterJours(l, i));
-    const sem = semaine(lundi), prec = semaine(ajouterJours(lundi, -7));
-    const pts = s.pts, avantLundi = (l) => [...pts].reverse().find((x) => x.date < l);
-    const derniere = [...pts].reverse().find((x) => x.date >= lundi && x.date <= sem[6]);
-    const dPoids = derniere && avantLundi(lundi) ? derniere.poids - avantLundi(lundi).poids : null;
-    const dernPrec = [...pts].reverse().find((x) => x.date >= prec[0] && x.date <= prec[6]);
-    const dPoidsPrec = dernPrec && avantLundi(prec[0]) ? dernPrec.poids - avantLundi(prec[0]).poids : null;
-    const seancesSem = sem.filter((j) => etat.seances.some((x) => x.date === j && x.terminee)).length;
-    const libres = sem.filter((j) => activitesRetenuesDu(j).length).length;
-    const endPrec = prec.reduce((t, j) => t + enduranceDu(j), 0);
+    const sem = semaine(lundi);
     const moy = (js) => { const v = js.filter((j) => kcalJour[j] > 0 && j < auj).map((j) => kcalJour[j]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-    const mS = moy(sem), mP = moy(prec);
-    const tuile = (label, val, cmp, cls) => `<div class="tuile"><div class="doux">${label}</div><div class="moyen">${val}</div><div class="petit-txt ${cls || ""}">${cmp}</div></div>`;
-    $("#bilan").innerHTML =
-      tuile("Poids", dPoids == null ? "—" : signe(dPoids) + " kg", dPoidsPrec == null ? "pas de pesée la sem. passée" : `sem. passée : ${signe(dPoidsPrec)} kg`, dPoids != null && dPoidsPrec != null ? (dPoids <= dPoidsPrec ? "vert" : "orange") : "") +
-      tuile("Séances", `${seancesSem} / ${joursSport.length}`, libres ? `+ ${libres} jour${libres > 1 ? "s" : ""} d'activité libre` : "programme de la semaine") +
-      tuile("Endurance", `${endSem} min`, `objectif 150 · sem. passée ${endPrec}`, endSem >= 150 ? "vert" : "") +
-      tuile("Calories / jour", mS == null ? "—" : Math.round(mS).toLocaleString("fr-FR"), mP == null ? `objectif ${objectifKcal.toLocaleString("fr-FR")}` : `${signe(Math.round(mS - mP) || 0, 0)} vs sem. passée`, mS != null && mS <= objectifKcal ? "vert" : mS != null ? "orange" : "");
+    const mS = moy(sem);
 
     // ---- Barres calories de la semaine
     if (sansRepas) $("#barres-kcal").textContent = "Suivi des repas à activer (mise à jour SQL).";
@@ -382,6 +446,7 @@
       <div class="legende"><span><i class="n1"></i>repas notés</span><span><i class="n2"></i>sport</span><span><i class="n3"></i>les deux</span></div>`;
 
     // ---- Séries
+    const seancesSem = sem.filter((j) => etat.seances.some((x) => x.date === j && x.terminee)).length;
     let serieRepas = 0;
     for (let j = repasJour[auj] ? auj : ajouterJours(auj, -1); repasJour[j]; j = ajouterJours(j, -1)) serieRepas++;
     let serieSport = 0;
@@ -397,6 +462,27 @@
     const ligne = (t, v) => `<div class="serie"><span>${t}</span><b>${v}</b></div>`;
     $("#series").innerHTML = (sansRepas ? "" : ligne("Repas notés d'affilée", `${serieRepas} jour${serieRepas > 1 ? "s" : ""}`)) +
       ligne("Semaines de sport complètes", serieSport) + ligne("Pesées sans oubli", `${seriePesee} semaine${seriePesee > 1 ? "s" : ""}`);
+  }
+
+  // ================================================================
+  //  MANGER › COURSES (à venir : étape 4 des menus)
+  // ================================================================
+  function ecranCourses() {
+    const bloc = (ico, titre, texte) => `<div class="menu-ligne bientot">
+        <span class="menu-icone" aria-hidden="true">${I(ico, 22)}</span>
+        <span style="flex:1"><b>${titre}</b><br><span class="doux">${texte}</span></span>
+        <span class="badge prochain">Bientôt</span>
+      </div>`;
+    ecran.innerHTML = `
+      <div class="carte">
+        <h3 class="titre-ico">${I("shopping-cart")} Ta liste de courses arrive bientôt</h3>
+        <p style="margin:0">Elle reprendra les ingrédients de tes menus de la semaine, moins ce que tu as déjà au placard. Elle sera rangée par rayon, avec un prix estimé à comparer à ton budget.</p>
+      </div>
+      <nav class="menu-profil">
+        ${bloc("fridge", "Mon placard", "Coche ce que tu as déjà à la maison")}
+        ${bloc("shopping-cart", "Ma liste par rayon", "Avec le total estimé et ton budget")}
+      </nav>
+      <a class="bouton secondaire" href="#menus-semaine">${I("calendar-week", 18)} Voir mes menus de la semaine</a>`;
   }
 
   // ================================================================
@@ -419,7 +505,20 @@
       </tr>`;
     }).reverse().join("");
 
+    const etape = prochaineEtape(s);
     ecran.innerHTML = `
+      <div class="carte mise-en-avant">
+        <div class="doux">Perdu depuis le ${dateFr(p.date_depart)}</div>
+        <div class="grand">${s.perdu >= 0 ? "−" : "+"}${nb(Math.abs(s.perdu))} kg</div>
+        <div>${nb(s.actuel)} kg · IMC ${nb(s.imc)} · ${s.rythme == null ? "rythme à venir" : signe(-s.rythme, 2) + " kg/sem."}</div>
+        <div class="barre"><div style="width:${s.progression}%"></div></div>
+        <div class="doux">${nb(s.progression, 0)} % du chemin vers ${nb(s.objectif)} kg${s.dateObjectif ? ` · à ce rythme : ${dateFr(s.dateObjectif, { month: "long", year: "numeric" })}` : ""}</div>
+        ${etape ? `<div class="etape">Prochaine étape : <b>${etape.nom}</b> · encore <b>${nb(s.actuel - etape.poids)} kg</b>${s.rythme > 0.05 ? `, vers le ${dateFr(ajouterJours(s.dernier.date, Math.round(((s.actuel - etape.poids) / s.rythme) * 7)), { day: "numeric", month: "long" })}` : ""}</div>` : ""}
+      </div>
+
+      <h2>Courbe</h2>
+      <div class="carte"><div class="graphe"><canvas id="g-poids"></canvas></div></div>
+
       <h2>Nouvelle pesée</h2>
       <form class="carte" id="f-pesee">
         <div class="ligne">
@@ -431,9 +530,6 @@
         <button class="bouton">Enregistrer</button>
         <p class="doux" style="margin-bottom:0">Jour de pesée : <b>${JOURS[p.jour_pesee ?? 1].toLowerCase()}</b>, le matin à jeun après être passé aux toilettes, pour comparer ce qui est comparable. Modifiable dans Profil.</p>
       </form>
-
-      <h2>Courbe</h2>
-      <div class="carte"><div class="graphe"><canvas id="g-poids"></canvas></div></div>
 
       <h2>Historique semaine par semaine</h2>
       <div class="carte tableau">
@@ -546,6 +642,28 @@
   // ================================================================
   //  SPORT
   // ================================================================
+  // Pas de la semaine (montre / iPhone), sous forme de barres
+  function cartePas(jours, auj) {
+    const p = etat.profil, obj = C.objectifPas || OBJECTIF_PAS;
+    const pas = jours.map((j) => Number((etat.sante || []).find((x) => x.date === j)?.pas || 0));
+    const lien = p.cle_sante ? `<a href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-montre">Relier ma montre</a>`;
+    if (!pas.some(Boolean)) return `<div class="titre-section"><h2>Pas de la semaine</h2>${lien}</div>
+      <div class="carte doux">Aucun pas reçu cette semaine. ${p.cle_sante ? "Lance la synchronisation de ta montre." : "Relie ta montre ou l'app Santé de l'iPhone (Profil › Montre & app Santé)."}</div>`;
+    const max = Math.max(obj * 1.2, ...pas), yv = (v) => 128 - (v / max) * 108;
+    const lettres = ["L", "M", "M", "J", "V", "S", "D"];
+    const moy = pas.filter((v, i) => v && jours[i] <= auj);
+    const barres = pas.map((v, i) => {
+      const h = 128 - yv(v), x = 8 + i * 46;
+      return `<rect x="${x}" y="${128 - h}" width="32" height="${h}" rx="6" fill="${v >= obj ? "#0284c7" : "#7dd3fc"}"/>
+        ${v ? `<text x="${x + 16}" y="${128 - h - 5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${(v / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })}k</text>` : ""}
+        <text x="${x + 16}" y="146" text-anchor="middle" font-size="12" fill="var(--doux)" ${jours[i] === auj ? 'font-weight="700"' : ""}>${lettres[i]}</text>`;
+    }).join("");
+    return `<div class="titre-section"><h2>Pas de la semaine</h2>${lien}</div>
+      <div class="carte"><svg viewBox="0 0 330 152" class="svg-large" role="img" aria-label="Pas de chaque jour de la semaine">
+        <line x1="0" y1="${yv(obj)}" x2="330" y2="${yv(obj)}" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="5 4"/>${barres}</svg>
+        <div class="doux">Objectif ${obj.toLocaleString("fr-FR")} pas par jour${moy.length ? ` · moyenne ${Math.round(moy.reduce((a, b) => a + b, 0) / moy.length).toLocaleString("fr-FR")}` : ""}</div></div>`;
+  }
+
   function ecranSport() {
     const p = etat.profil, s = stats();
     etat.dateSport ||= aujourdhui();
@@ -569,8 +687,7 @@
     let n = 0;
 
     ecran.innerHTML = `
-      <a class="bouton petit secondaire lien-chrono" href="#chrono">${I("stopwatch", 18)} Minuteur d'intervalles libre</a>
-      <div class="segment" style="margin-top:10px">
+      <div class="segment">
         <button data-lieu="maison" class="${etat.lieuSport === "maison" ? "actif" : ""}">${I("home", 18)} Maison</button>
         <button data-lieu="salle" class="${etat.lieuSport === "salle" ? "actif" : ""}">${I("barbell", 18)} Salle</button>
       </div>
@@ -641,6 +758,8 @@
           </div>
         </form>`}
       </div>` : ""}
+
+      ${cartePas(jours, auj)}
 
       <div class="alerte">
         <b>Sécurité :</b> arrête immédiatement et consulte en cas de douleur dans la poitrine, malaise, vertige, palpitations ou essoufflement inhabituel.
@@ -744,9 +863,15 @@
   function menuProfil() {
     const p = etat.profil;
     ecran.innerHTML = `
-      <div class="profil-tete">
-        <img src="icone.svg" alt="" class="logo-entete" style="width:56px;height:56px;border-radius:14px">
-        <div><h2 style="margin:0">${esc(p.prenom || "Mon profil")}</h2><div class="doux">${esc(etat.user.email)}${DB.modeDemo ? " · mode démo" : ""}</div></div>
+      <div class="carte profil-carte">
+        <div class="avatar">${esc((p.prenom || "?").trim().charAt(0).toUpperCase())}</div>
+        <div class="moyen">${esc(p.prenom || "Mon profil")}</div>
+        <div class="doux">${esc(etat.user.email)}${DB.modeDemo ? " · mode démo" : ""}</div>
+        <div class="profil-chiffres">
+          <div><b>${window.Calories.objectif(p, stats().actuel).valeur.toLocaleString("fr-FR")}</b><div class="doux">kcal / jour</div></div>
+          <div><b>${nb(p.poids_objectif)} kg</b><div class="doux">objectif</div></div>
+          <div><b>${(p.jours_sport || []).length}</b><div class="doux">séances / sem.</div></div>
+        </div>
       </div>
       <nav class="menu-profil">${SECTIONS_PROFIL.map((sct) => `
         <a href="#profil-${sct.id}" class="menu-ligne">

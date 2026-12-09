@@ -145,6 +145,15 @@
   // ================================================================
   async function afficher() {
     arreterScan();
+    // ouvert depuis le bouton + ou l'écran Aujourd'hui : directement l'ajout d'un aliment
+    const direct = window.EcranRepas.ajoutDirect;
+    if (direct) {
+      window.EcranRepas.ajoutDirect = null;
+      dateJour = A().aujourdhui();
+      await ouvrirAjout(direct.repas || repasParDefaut());
+      if (direct.scan) A().$("#btn-scan")?.click();
+      return;
+    }
     window.EcranRepas.vue = "jour";
     const { ecran, esc, dateFr, aujourdhui, ajouterJours } = A();
     dateJour ||= aujourdhui();

@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Bascule</title>
-  <meta name="theme-color" content="#1e1b4b">
+  <meta name="theme-color" content="#f4f4f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0d22" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Bascule">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,21 +16,32 @@
 </head>
 <body>
   <header class="entete">
-    <img src="icone.svg" alt="" class="logo-entete">
-    <h1 id="titre-appli">Bascule</h1>
-    <span id="badge-demo" class="badge-demo" hidden>MODE DÉMO</span>
+    <div class="entete-ligne">
+      <div class="entete-titre">
+        <div id="sur-titre" class="sur-titre"></div>
+        <h1 id="titre-appli">Bascule</h1>
+      </div>
+      <span id="badge-demo" class="badge-demo" hidden>DÉMO</span>
+      <a href="#profil" id="avatar" class="avatar" aria-label="Mon profil" hidden></a>
+    </div>
+    <nav id="sous-onglets" class="sous-onglets" hidden></nav>
   </header>
 
   <main id="ecran"></main>
 
+  <!-- Barre du bas : 4 onglets + le bouton « + » au centre -->
   <nav class="onglets" id="onglets" hidden>
-    <a href="#accueil" data-onglet="accueil"><span data-ico="home"></span>Accueil</a>
-    <a href="#poids" data-onglet="poids"><span data-ico="scale"></span>Poids</a>
-    <a href="#sport" data-onglet="sport"><span data-ico="barbell"></span>Sport</a>
-    <a href="#repas" data-onglet="repas"><span data-ico="tools-kitchen-2"></span>Repas</a>
-    <a href="#menus" data-onglet="menus"><span data-ico="chef-hat"></span>Menus</a>
-    <a href="#profil" data-onglet="profil"><span data-ico="user"></span>Profil</a>
+    <a href="#accueil" data-onglet="accueil"><span data-ico="sun"></span>Aujourd'hui</a>
+    <a href="#menus-semaine" data-onglet="manger"><span data-ico="tools-kitchen-2"></span>Manger</a>
+    <button type="button" id="bouton-plus" class="bouton-plus" aria-label="Ajouter"><span data-ico="plus"></span></button>
+    <a href="#sport" data-onglet="bouger"><span data-ico="run"></span>Bouger</a>
+    <a href="#poids" data-onglet="progres"><span data-ico="chart-line"></span>Progrès</a>
   </nav>
+
+  <!-- Feuille « Ajouter » (bouton +) -->
+  <div id="feuille-ajout" class="feuille-fond" hidden>
+    <div class="feuille" role="dialog" aria-modal="true" aria-label="Ajouter"></div>
+  </div>
 
   <div id="mini-chrono" class="mini-chrono" hidden></div>
   <div id="toast" class="toast" hidden></div>
@@ -53,5 +65,6 @@
   <script src="js/menus.js"></script>
   <script src="js/db.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ajout.js"></script>
 </body>
 </html>
