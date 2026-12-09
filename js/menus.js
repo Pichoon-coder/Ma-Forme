@@ -104,14 +104,15 @@
     ].filter(Boolean);
     const degouts = [...libelles(DEGOUTS, pr.degouts), pr.degouts_autres].filter(Boolean);
     ecran.innerHTML = `<h2 class="titre-ico">${I("chef-hat", 24)} Menus</h2>
+      ${lienSemaine()}
       <div class="carte">
         <h3 class="titre-ico" style="margin-top:0">${I("flame")} Tes calories par repas</h3>
         <p class="doux" style="margin-top:0">Objectif du jour : <b>${nb(rep.total, 0)} kcal</b> (hors sport). Les menus seront calés sur ces repères :</p>
-        ${rep.repas.map((r) => `<div class="ligne" style="justify-content:space-between;margin:4px 0"><span>${r.nom}</span><b>≈ ${nb(r.kcal, 0)} kcal</b></div>`).join("")}
+        ${rep.repas.map((r) => `<div class="ligne-sb" style="margin:4px 0"><span>${r.nom}</span><b>≈ ${nb(r.kcal, 0)} kcal</b></div>`).join("")}
         ${pr.restes ? `<p class="doux" style="margin-bottom:0">Le dîner pourra être cuisiné en double pour le ${pr.dejeuner === "gamelle" ? "repas de midi au travail" : "déjeuner"} du lendemain.</p>` : ""}
       </div>
       <div class="carte">
-        <div class="ligne" style="justify-content:space-between;align-items:center">
+        <div class="ligne-sb" style="align-items:center">
           <h3 class="titre-ico" style="margin:0">${I("settings")} Mes préférences</h3>
           <a class="bouton petit secondaire" href="#menus-questionnaire" style="flex:none">Modifier</a>
         </div>
@@ -124,6 +125,15 @@
       ${blocsAVenir()}`;
   }
 
+  function lienSemaine() {
+    return `<nav class="menu-profil" style="margin-bottom:12px">
+        <a href="#menus-semaine" class="menu-ligne">
+          <span class="menu-icone" aria-hidden="true">${I("calendar-week", 22)}</span>
+          <span style="flex:1"><b>Ma semaine</b><br><span class="doux">Tous les repas de la semaine, aux bonnes calories</span></span>
+          <span aria-hidden="true" class="doux">›</span>
+        </a></nav>`;
+  }
+
   function blocsAVenir() {
     const bloc = (ico, titre, texte) => `<div class="menu-ligne" style="opacity:.75">
         <span class="menu-icone" aria-hidden="true">${I(ico, 22)}</span>
@@ -132,7 +142,6 @@
       </div>`;
     return `<h3 style="margin:18px 4px 8px">Prochainement</h3>
       <nav class="menu-profil">
-        ${bloc("calendar-week", "Ma semaine", "Tous les repas de la semaine, aux bonnes calories")}
         ${bloc("fridge", "Mon placard", "Ce que tu as déjà à la maison")}
         ${bloc("shopping-cart", "Mes courses", "La liste par rayon, avec le prix estimé")}
       </nav>`;
@@ -252,5 +261,322 @@
       pr.budget ? pr.budget + " €/sem." : null].filter(Boolean).join(" · ");
   }
 
-  window.EcranMenus = { afficher, questionnaire, resume, repartition, PARTS };
+
+  // =================================================================
+  //  PLANNING DE LA SEMAINE
+  // =================================================================
+  const RC = () => window.RECETTES;
+  const ORDRE = ["petit_dej", "dejeuner", "diner", "collation"];
+  const NIVEAU_MAX = { debutant: 1, alaise: 2, passionne: 3 };
+  const NOM_NIVEAU = { 1: "facile", 2: "moyen", 3: "élaboré" };
+  const JOURS_C = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+  const JOURS_L = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+  const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe");
+  let ciqMap = null;
+  const sem = { decal: 0, jour: null, plan: null, lundi: null, detail: null };
+
+  async function chargerCiqual() {
+    if (ciqMap) return ciqMap;
+    const d = await window.EcranRepas.ciqual();
+    ciqMap = {};
+    d.liste.forEach((a) => (ciqMap[a.code] = a));
+    return ciqMap;
+  }
+  const recette = (id) => RC().RECETTES.find((r) => r.id === id);
+  // valeurs d'une recette pour un facteur de portion f
+  function nutri(r, f = 1) {
+    const t = { kcal: 0, proteines: 0, glucides: 0, lipides: 0, g: 0 };
+    for (const [id, g] of Object.entries(r.ing)) {
+      const al = ciqMap[String(RC().INGREDIENTS[id][1])];
+      if (!al) continue;
+      const q = (g * f) / 100;
+      t.kcal += (al.kcal100 || 0) * q; t.proteines += (al.prot100 || 0) * q; t.glucides += (al.gluc100 || 0) * q; t.lipides += (al.lip100 || 0) * q; t.g += g * f;
+    }
+    return t;
+  }
+  function etiquettes(r) {
+    const s = new Set((r.tags || "").split(" ").filter(Boolean));
+    Object.keys(r.ing).forEach((id) => RC().INGREDIENTS[id][4].split(" ").filter(Boolean).forEach((t) => s.add(t)));
+    return s;
+  }
+  // Ce qui est interdit (jamais proposé) : allergies, régime, matériel, niveau
+  function interdit(r, pr, t) {
+    if ((pr.allergies || []).some((a) => t.has(a))) return true;
+    const viande = t.has("viande"), poisson = t.has("poisson") || t.has("fruits_mer");
+    if (pr.regime === "vegetarien" && (viande || poisson)) return true;
+    if (pr.regime === "pesco" && viande) return true;
+    if (pr.regime === "vegan" && (viande || poisson || t.has("lait") || t.has("oeufs") || t.has("miel"))) return true;
+    const ex = pr.exclusions || [];
+    if ((ex.includes("porc") || ex.includes("halal")) && t.has("porc")) return true;
+    if (ex.includes("boeuf") && t.has("boeuf")) return true;
+    if (ex.includes("alcool") && t.has("alcool")) return true;
+    if (r.materiel.some((m) => !(pr.materiel || []).includes(m))) return true;
+    if (r.niveau > (NIVEAU_MAX[pr.niveau] || 2)) return true;
+    return false;
+  }
+  // Ce qu'on évite autant que possible : « je n'aime pas »
+  function evite(r, pr, t) {
+    if ((pr.degouts || []).some((d) => t.has(d) || (d === "poisson" && t.has("poisson")))) return true;
+    const mots = norm(pr.degouts_autres).split(/[,;/]+| et /).map((m) => m.trim()).filter((m) => m.length > 2);
+    if (!mots.length) return false;
+    const texte = norm(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" "));
+    return mots.some((m) => texte.includes(m.replace(/s$/, "")));
+  }
+  function aime(r, pr) {
+    let s = (pr.cuisines || []).includes(r.cuisine) ? 3 : 0;
+    const mots = norm(pr.aime_autres).split(/[,;/]+| et /).map((m) => m.trim().replace(/s$/, "")).filter((m) => m.length > 2);
+    const texte = norm(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" "));
+    mots.forEach((m) => { if (texte.includes(m)) s += 2; });
+    return s;
+  }
+  // Petit générateur aléatoire reproductible (même graine = même semaine)
+  function hasard(graine) {
+    let a = graine >>> 0;
+    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function facteur(r, cible, type) {
+    const k = nutri(r).kcal || 1;
+    const [mini, maxi] = type === "petit_dej" || type === "collation" ? [0.5, 2] : [0.6, 2];
+    return Math.round(Math.min(maxi, Math.max(mini, cible / k)) * 20) / 20;
+  }
+
+  // Choisit la meilleure recette pour un repas
+  function choisir(type, pr, ctx, opts = {}) {
+    const famille = type === "dejeuner" || type === "diner" ? "dejeuner" : type;
+    let meilleur = null, score = -Infinity;
+    for (const r of RC().RECETTES) {
+      if (!r.repas.includes(famille) && !(famille === "dejeuner" && r.repas.includes("diner"))) continue;
+      if (opts.sauf && opts.sauf.includes(r.id)) continue;
+      const t = etiquettes(r);
+      if (interdit(r, pr, t)) continue;
+      let s = ctx.rnd() * 4 + aime(r, pr);
+      if (evite(r, pr, t)) s -= 50;
+      if (type === "petit_dej" && pr.petit_dej !== "les_deux" && r.style !== pr.petit_dej) s -= 40;
+      if (opts.tempsMax && opts.tempsMax < 60 && r.temps > opts.tempsMax) s -= 30;
+      if (opts.gamelle && !r.gamelle) s -= 30;
+      if (opts.reste && r.reste) s += 2;
+      if (pr.regime === "flexi" && t.has("viande")) s -= 4;
+      const n = ctx.utilise[r.id] || 0;
+      s -= n * (famille === "dejeuner" ? 25 : 3);
+      if (s > score) { score = s; meilleur = r; }
+    }
+    return meilleur;
+  }
+
+  // Prépare toute la semaine. Les repas « gardés » (verrou) de l'ancien planning restent.
+  function genererSemaine(lundi, pr, ancien, graine) {
+    const { ajouterJours } = A();
+    const rep = repartition(pr), cibles = {};
+    rep.repas.forEach((x) => (cibles[x.id] = x.kcal));
+    const ctx = { rnd: hasard(graine), utilise: {} };
+    const jours = {};
+    const compter = (m) => { if (m && m.r) ctx.utilise[m.r] = (ctx.utilise[m.r] || 0) + 1; };
+    // d'abord compter les repas gardés pour ne pas les reproposer
+    if (ancien) Object.values(ancien.jours).forEach((j) => ORDRE.forEach((t) => j[t]?.verrou && compter(j[t])));
+    for (let i = 0; i < 7; i++) {
+      const date = ajouterJours(lundi, i), weekend = i >= 5, garde = ancien?.jours[date] || {};
+      const j = {};
+      const tempsMax = weekend ? pr.temps_weekend : pr.temps_semaine;
+      const prendre = (type, opts) => {
+        if (garde[type]?.verrou) return { ...garde[type] };
+        const r = choisir(type, pr, ctx, opts);
+        if (!r) return { aucun: true };
+        const m = { r: r.id, f: facteur(r, cibles[type], type) };
+        compter(m);
+        return m;
+      };
+      if (pr.petit_dej !== "aucun") j.petit_dej = prendre("petit_dej", {});
+      // déjeuner : resto/cantine, reste du dîner de la veille, ou nouvelle recette
+      const gamelle = !weekend && pr.dejeuner === "gamelle";
+      const veille = i > 0 ? jours[ajouterJours(lundi, i - 1)].diner : null;
+      const rv = veille?.r ? recette(veille.r) : null;
+      if (!weekend && pr.dejeuner === "dehors") j.dejeuner = { dehors: true };
+      else if (garde.dejeuner?.verrou) j.dejeuner = { ...garde.dejeuner };
+      else if (pr.restes && rv && rv.reste && (!gamelle || rv.gamelle)) {
+        j.dejeuner = { r: rv.id, f: facteur(rv, cibles.dejeuner, "dejeuner"), reste: true };
+        veille.double = true;
+      } else j.dejeuner = prendre("dejeuner", { tempsMax, gamelle });
+      // dîner : si le lendemain midi peut manger les restes, on préfère un plat qui se garde
+      const demainDehors = i < 6 && i + 1 < 5 && pr.dejeuner === "dehors";
+      j.diner = prendre("diner", { tempsMax, reste: pr.restes && i < 6 && !demainDehors, gamelle: pr.restes && pr.dejeuner === "gamelle" && i < 4 });
+      if (pr.collation) j.collation = prendre("collation", {});
+      jours[date] = j;
+    }
+    return { graine, cree: new Date().toISOString(), jours };
+  }
+
+  // ---------------- Écran « Ma semaine » ----------------
+  async function ecranSemaine() {
+    const { ecran, DB, aujourdhui, lundiDe, ajouterJours, toast } = A();
+    const pr = prefs();
+    if (!pr) { location.hash = "#menus"; return; }
+    ecran.innerHTML = `<p class="doux" style="margin:20px 4px">Chargement…</p>`;
+    await chargerCiqual();
+    const lundi = ajouterJours(lundiDe(aujourdhui()), sem.decal * 7);
+    if (sem.lundi !== lundi) {
+      sem.lundi = lundi;
+      try { sem.plan = await DB.lireMenu(lundi); } catch (e) { sem.plan = null; toast("Erreur : " + e.message, 5000); }
+      const auj = aujourdhui();
+      sem.jour = auj >= lundi && auj <= ajouterJours(lundi, 6) ? auj : lundi;
+    }
+    if (sem.detail) return ecranRecette();
+    dessinerSemaine();
+  }
+
+  async function sauver() {
+    try { await A().DB.enregistrerMenu(sem.lundi, sem.plan); }
+    catch (e) { A().toast(/menus_semaine/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer tes menus." : "Erreur : " + e.message, 6000); }
+  }
+
+  function dessinerSemaine() {
+    const { ecran, $, $$, esc, nb, ajouterJours, aujourdhui, dateFr } = A();
+    const pr = prefs(), lundi = sem.lundi, plan = sem.plan, auj = aujourdhui();
+    const entete = `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#menus" style="flex:none">‹ Menus</a><span></span></div>
+      <h2 class="titre-ico">${I("calendar-week", 24)} Ma semaine</h2>
+      <div class="segment" style="margin-bottom:12px">
+        <button data-decal="0" class="${sem.decal === 0 ? "actif" : ""}">Cette semaine</button>
+        <button data-decal="1" class="${sem.decal === 1 ? "actif" : ""}">Semaine prochaine</button>
+      </div>`;
+    if (!plan) {
+      ecran.innerHTML = `${entete}
+        <div class="carte">
+          <p style="margin-top:0">Semaine du <b>${dateFr(lundi, { day: "numeric", month: "long" })}</b> : aucun menu pour l'instant.</p>
+          <p class="doux">L'appli choisit des recettes selon tes goûts, ton temps et tes calories. Tu pourras remplacer chaque repas.</p>
+          <button class="bouton" id="generer">${I("chef-hat", 18)} Préparer ma semaine</button>
+        </div>`;
+    } else {
+      const jours = [...Array(7)].map((_, i) => ajouterJours(lundi, i));
+      const j = plan.jours[sem.jour] || {};
+      const rep = repartition(pr), cibles = {};
+      rep.repas.forEach((x) => (cibles[x.id] = x.kcal));
+      let totalJour = 0;
+      const cartes = ORDRE.filter((t) => j[t]).map((t) => {
+        const m = j[t];
+        const titre = `<div class="ligne-sb" style="align-items:baseline;margin:0"><b>${NOMS_REPAS[t]}</b>`;
+        if (m.dehors) { totalJour += cibles[t] || 0; return `<div class="carte">${titre}<span class="doux">≈ ${nb(cibles[t], 0)} kcal</span></div><p class="doux" style="margin:6px 0 0">Cantine ou restaurant : vise environ ${nb(cibles[t], 0)} kcal.</p></div>`; }
+        if (m.aucun || !recette(m.r)) return `<div class="carte">${titre}<span></span></div><p class="doux" style="margin:6px 0 0">Aucune recette ne correspond à tes critères pour ce repas.</p></div>`;
+        const r = recette(m.r), v = nutri(r, m.f);
+        totalJour += v.kcal;
+        const infos = [m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null, m.double ? "cuisiner pour 2 repas (demain midi)" : null].filter(Boolean).join(" · ");
+        const passe = sem.jour <= auj;
+        return `<div class="carte" data-type="${t}">${titre}<span>${nb(v.kcal, 0)} kcal</span></div>
+          <button class="lien-recette" data-voir="${t}">${esc(r.nom)}</button>
+          <div class="doux" style="font-size:.84rem">${infos}${m.f !== 1 ? `${infos ? " · " : ""}portion ×${String(m.f).replace(".", ",")}` : ""}</div>
+          <div class="ligne" style="margin-top:8px;gap:6px">
+            <button class="puce-btn" data-rempl="${t}" ${m.verrou ? "disabled" : ""}>${I("refresh", 16)} Changer</button>
+            <button class="puce-btn ${m.verrou ? "actif" : ""}" data-verrou="${t}">${I("lock", 16)} ${m.verrou ? "Gardé" : "Garder"}</button>
+            ${passe ? `<button class="puce-btn ${m.mange ? "actif" : ""}" data-mange="${t}" ${m.mange ? "disabled" : ""}>${I("check", 16)} ${m.mange ? "Noté" : "Mangé"}</button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+      ecran.innerHTML = `${entete}
+        <div class="jours-semaine">${jours.map((d, i) => `<button data-jour="${d}" class="${d === sem.jour ? "actif" : ""} ${d === auj ? "aujourdhui" : ""}"><span>${JOURS_C[i]}</span><b>${Number(d.slice(8))}</b></button>`).join("")}</div>
+        <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
+        ${cartes}
+        <button class="bouton secondaire" id="regenerer">${I("arrows-shuffle", 18)} Refaire la semaine</button>
+        <p class="doux" style="margin:4px 4px 12px">Les repas « gardés » ne bougent pas. Les quantités sont pour toi seul ; la liste de courses les multipliera par ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}.</p>`;
+    }
+    $$("[data-decal]").forEach((b) => (b.onclick = () => { sem.decal = Number(b.dataset.decal); ecranSemaine(); }));
+    $$("[data-jour]").forEach((b) => (b.onclick = () => { sem.jour = b.dataset.jour; dessinerSemaine(); }));
+    const generer = async (ancien) => {
+      sem.plan = genererSemaine(lundi, pr, ancien, Math.floor(Math.random() * 1e9));
+      await sauver(); dessinerSemaine();
+    };
+    $("#generer") && ($("#generer").onclick = () => generer(null));
+    $("#regenerer") && ($("#regenerer").onclick = () => generer(sem.plan));
+    $$("[data-voir]").forEach((b) => (b.onclick = () => { sem.detail = { date: sem.jour, type: b.dataset.voir }; ecranRecette(); }));
+    $$("[data-verrou]").forEach((b) => (b.onclick = async () => { const m = plan.jours[sem.jour][b.dataset.verrou]; m.verrou = !m.verrou; await sauver(); dessinerSemaine(); }));
+    $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
+    $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
+  }
+
+  function remplacer(date, type) {
+    const { ajouterJours } = A();
+    const pr = prefs(), plan = sem.plan, m = plan.jours[date][type];
+    const utilise = {};
+    Object.values(plan.jours).forEach((j) => ORDRE.forEach((t) => { if (j[t]?.r) utilise[j[t].r] = (utilise[j[t].r] || 0) + 1; }));
+    const i = Object.keys(plan.jours).sort().indexOf(date), weekend = i >= 5;
+    const ctx = { rnd: Math.random, utilise };
+    const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: type === "dejeuner" && !weekend && pr.dejeuner === "gamelle" });
+    if (!r) return A().toast("Pas d'autre recette compatible.");
+    const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
+    plan.jours[date][type] = { r: r.id, f: facteur(r, cible, type) };
+    // un dîner cuisiné en double : le déjeuner du lendemain suit
+    const demain = plan.jours[ajouterJours(date, 1)];
+    if (type === "diner" && m.double && demain?.dejeuner?.reste) {
+      if (r.reste) { plan.jours[date].diner.double = true; demain.dejeuner = { r: r.id, f: facteur(r, repartition(pr).repas.find((x) => x.id === "dejeuner").kcal, "dejeuner"), reste: true }; }
+      else demain.dejeuner = { ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)) };
+    }
+    // un déjeuner « reste » remplacé : la veille n'est plus cuisinée en double
+    if (type === "dejeuner" && m.reste) { const veille = plan.jours[ajouterJours(date, -1)]; if (veille?.diner) delete veille.diner.double; }
+  }
+  function choisirSimple(type, pr, utilise, date) {
+    const i = Object.keys(sem.plan.jours).sort().indexOf(date), weekend = i >= 5;
+    const r = choisir(type, pr, { rnd: Math.random, utilise }, { tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: !weekend && pr.dejeuner === "gamelle" });
+    const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
+    return r ? { r: r.id, f: facteur(r, cible, type) } : { aucun: true };
+  }
+
+  async function noterMange(date, type) {
+    const { DB, toast } = A();
+    const m = sem.plan.jours[date][type], r = recette(m.r), v = nutri(r, m.f);
+    const c = (x) => Math.round((x / v.g) * 1000) / 10;   // pour 100 g
+    try {
+      await DB.ajouterEntree({
+        date, repas: type, source: "recette", code: r.id, nom: r.nom, quantite_g: Math.round(v.g),
+        kcal: Math.round(v.kcal), proteines: Math.round(v.proteines * 10) / 10, glucides: Math.round(v.glucides * 10) / 10, lipides: Math.round(v.lipides * 10) / 10,
+        kcal100: c(v.kcal), prot100: c(v.proteines), gluc100: c(v.glucides), lip100: c(v.lipides), portion_g: Math.round(v.g), portion_label: "1 portion",
+      });
+      m.mange = true;
+      await sauver();
+      toast(`Ajouté au journal : ${Math.round(v.kcal)} kcal`);
+      sem.detail ? ecranRecette() : dessinerSemaine();
+    } catch (e) { toast("Erreur : " + e.message, 5000); }
+  }
+
+  // Quantité lisible : 2 œufs, 200 ml, 150 g
+  function quantite(id, g) {
+    const u = RC().INGREDIENTS[id][5] || "";
+    if (u.startsWith("piece:")) {
+      const n = Math.max(0.5, Math.round((g / Number(u.slice(6))) * 2) / 2);
+      return String(n).replace(".", ",") + (n > 1 ? " (≈ " + Math.round(g / 5) * 5 + " g)" : "");
+    }
+    const v = g >= 20 ? Math.round(g / 5) * 5 : Math.max(1, Math.round(g));
+    return v + (u === "ml" ? " ml" : " g");
+  }
+
+  function ecranRecette() {
+    const { ecran, $, esc, nb, aujourdhui, ajouterJours } = A();
+    const { date, type } = sem.detail, m = sem.plan.jours[date][type], r = recette(m.r);
+    const v = nutri(r, m.f);
+    // dîner cuisiné en double : quantités pour les 2 repas
+    const demain = sem.plan.jours[ajouterJours(date, 1)]?.dejeuner;
+    const fCuisine = m.reste ? 0 : m.f + (m.double && demain?.reste ? demain.f : 0);
+    const t = [...etiquettes(r)].filter((x) => ALLERGIES.some(([k]) => k === x)).map((x) => libelle(ALLERGIES, x));
+    ecran.innerHTML = `<div class="ligne" style="margin:6px 0 4px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Ma semaine</button><span></span></div>
+      <h2 style="margin-bottom:4px">${esc(r.nom)}</h2>
+      <p class="doux" style="margin:0 4px 12px">${NOMS_REPAS[type]} · ${r.temps} min · ${NOM_NIVEAU[r.niveau]}${t.length ? " · contient : " + t.join(", ") : ""}</p>
+      <div class="carte">
+        <div class="ligne" style="justify-content:space-around;text-align:center">
+          <div><b>${nb(v.kcal, 0)}</b><div class="doux">kcal</div></div>
+          <div><b>${nb(v.proteines, 0)} g</b><div class="doux">protéines</div></div>
+          <div><b>${nb(v.glucides, 0)} g</b><div class="doux">glucides</div></div>
+          <div><b>${nb(v.lipides, 0)} g</b><div class="doux">lipides</div></div>
+        </div>
+      </div>
+      ${m.reste ? `<div class="alerte">C'est le reste du dîner d'hier : rien à cuisiner, la portion ci-dessous est à réchauffer.</div>` : ""}
+      <div class="carte">
+        <h3 style="margin-top:0">Ingrédients ${fCuisine > m.f ? "pour 2 repas (ce soir + demain midi)" : "pour 1 portion"}</h3>
+        ${Object.entries(r.ing).map(([id, g]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(RC().INGREDIENTS[id][0])}</span><b>${quantite(id, g * (fCuisine || m.f))}</b></div>`).join("")}
+        ${fCuisine > m.f ? `<p class="doux" style="margin-bottom:0">Mets de côté environ ${Math.round((m.f / fCuisine) * 100)} % pour ce soir, le reste en boîte pour demain midi.</p>` : ""}
+      </div>
+      ${m.reste ? "" : `<div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol></div>`}
+      ${date <= aujourdhui() ? `<button class="bouton" id="mange" ${m.mange ? "disabled" : ""}>${I("check", 18)} ${m.mange ? "Déjà noté dans le journal" : "J'ai mangé ça (ajouter au journal)"}</button>` : ""}
+      <p class="doux" style="margin:8px 4px">Calories calculées avec la table Ciqual de l'Anses, pour des quantités crues.</p>`;
+    $("#retour").onclick = () => { sem.detail = null; dessinerSemaine(); window.scrollTo(0, 0); };
+    $("#mange") && ($("#mange").onclick = () => noterMange(date, type));
+    window.scrollTo(0, 0);
+  }
+
+  window.EcranMenus = { afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();

@@ -69,6 +69,9 @@
         return { entrees: ok(e), activites: ok(a) };
       },
       async ajouterEntree(x) { return ok(await sb.from("repas_entrees").insert({ ...x, user_id: user.id }).select().single()); },
+      // --- Menus de la semaine (une ligne par semaine, repérée par son lundi)
+      async lireMenu(lundi) { const d = ok(await sb.from("menus_semaine").select("contenu").eq("user_id", user.id).eq("lundi", lundi).maybeSingle()); return d?.contenu || null; },
+      async enregistrerMenu(lundi, contenu) { ok(await sb.from("menus_semaine").upsert({ user_id: user.id, lundi, contenu, maj: new Date().toISOString() }, { onConflict: "user_id,lundi" })); },
       async supprimerEntree(id) { ok(await sb.from("repas_entrees").delete().eq("id", id)); },
       async repasPeriode(depuis) { return ok(await sb.from("repas_entrees").select("date,repas,kcal").eq("user_id", user.id).gte("date", depuis)); },
       async entreesRecentes() {
@@ -177,6 +180,8 @@
         const d = donnees().donnees[user.id];
         return { entrees: (d.repas || []).filter((x) => x.date === date), activites: (d.activites || []).filter((x) => x.date === date) };
       },
+      async lireMenu(lundi) { return (donnees().donnees[user.id].menus || {})[lundi] || null; },
+      async enregistrerMenu(lundi, contenu) { const db = donnees(); const d = db.donnees[user.id]; d.menus ||= {}; d.menus[lundi] = contenu; ecrire(db); },
       async ajouterEntree(x) { const db = donnees(); const d = db.donnees[user.id]; d.repas ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.repas.push(e); ecrire(db); return e; },
       async supprimerEntree(id) { const db = donnees(); const d = db.donnees[user.id]; d.repas = (d.repas || []).filter((x) => x.id !== id); ecrire(db); },
       async repasPeriode(depuis) { return (donnees().donnees[user.id].repas || []).filter((x) => x.date >= depuis); },
