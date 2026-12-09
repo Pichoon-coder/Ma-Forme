@@ -59,7 +59,8 @@
     pdt: "pomme terre|pdt|grenaille", patate_douce: "patate douce", courge: "butternut|courge|potimarron",
     salade: "salade|laitue|batavia|mache|roquette|iceberg", avocat: "avocat", citron: "citron",
     persil: "persil", basilic: "basilic", gingembre: "gingembre", pomme: "pomme", banane: "banane",
-    orange: "orange", kiwi: "kiwi", fruits_rouges: "fruit rouge|framboise|myrtille",
+    orange: "orange", kiwi: "kiwi", poire: "poire", clementine: "clementine|mandarine",
+    petit_suisse: "petit suisse|ptit suisse", camembert: "camembert|camembt", fruits_rouges: "fruit rouge|framboise|myrtille",
   };
   // produits qui contiennent un mot connu mais ne sont pas des ingrédients des recettes
   const PAS_PLACARD = /\b(pain (au )?choc|pain raisin|chocolatine|croissant|brioche|chips|biscuit|gateau|cookie|bonbon|glace|soda|biere|vins?\b|jus\b|sirop|pate pur|pate campagne|pate foie|rillette|terrine|lessive|shampo|savon|dentifrice|papier|sacs?\b)/;

@@ -24,6 +24,8 @@
   const SE_GARDE = ["epicerie", "surgeles"];
   const euros = (v) => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
   const vue = { decal: 0, lundi: null, plan: null };
+  const LIBRE = "libre:";
+  const normer = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").trim();
   const placardDispo = () => A().DB.modeDemo || (A().etat.profil && "placard" in A().etat.profil);
 
   // ---------------- Calcul de la liste ----------------
@@ -36,9 +38,9 @@
         if (!m || !m.r || m.mange) continue;
         const r = M().recette(m.r);
         if (!r) continue;
-        for (const [id, g] of Object.entries(r.ing)) {
-          total[id] = (total[id] || 0) + g * m.f * personnes;
-          (recettes[id] ||= new Set()).add(r.nom);
+        for (const [id, g] of Object.entries(M().contenuRepas(m))) {
+          total[id] = (total[id] || 0) + g * personnes;
+          (recettes[id] ||= new Set()).add(id === m.fruit || id === m.laitage ? "fin de repas" : r.nom);
         }
       }
     }
@@ -61,6 +63,9 @@
     const lundi = ajouterJours(lundiDe(aujourdhui()), vue.decal * 7);
     vue.lundi = lundi;
     try { vue.plan = await DB.lireMenu(lundi); } catch (e) { vue.plan = null; }
+    // semaine d'avant la version « fruit et laitage » : on la complète
+    const pr = A().etat.profil?.pref_repas;
+    if (vue.plan && pr && M().garnirPlan(vue.plan, pr, aujourdhui())) await M().sauverSilencieux(lundi, vue.plan);
   }
   async function sauverPlan() {
     try { await A().DB.enregistrerMenu(vue.lundi, vue.plan); } catch (e) { A().toast("Erreur : " + e.message, 5000); }
@@ -100,9 +105,10 @@
       brancherSemaine();
       return;
     }
-    const pl = M().placard(), coches = new Set(plan.coches || []);
+    const pl = M().placard(), coches = new Set(plan.coches || []), retires = new Set(plan.retires || []);
     const tout = besoins(plan, depuis, pr.personnes || 1);
-    const aAcheterL = tout.filter((x) => !pl.has(x.id)), maison = tout.filter((x) => pl.has(x.id));
+    const aAcheterL = tout.filter((x) => !pl.has(x.id) && !retires.has(x.id)), maison = tout.filter((x) => pl.has(x.id));
+    const retiresL = tout.filter((x) => !pl.has(x.id) && retires.has(x.id));
     const total = aAcheterL.reduce((s, x) => s + x.prix, 0);
     const reste = aAcheterL.filter((x) => !coches.has(x.id)).reduce((s, x) => s + x.prix, 0);
     // budget : à partir d'aujourd'hui, on compare à la part de budget des jours restants
@@ -117,6 +123,7 @@
         <input type="checkbox" data-art="${x.id}" ${coches.has(x.id) ? "checked" : ""}>
         <span class="article-nom">${esc(x.nom)}<span class="doux">${esc(x.recettes.slice(0, 2).join(", "))}${x.recettes.length > 2 ? ` +${x.recettes.length - 2}` : ""}</span></span>
         <span class="article-qte"><b>${aAcheter(x)}</b><span class="doux">≈ ${euros(x.prix)}</span></span>
+        <button type="button" class="article-suppr" data-retirer="${x.id}" aria-label="Retirer ${esc(x.nom)} de la liste">${I("x", 18)}</button>
       </label>`;
     const rayons = RAYONS.map(([id, nom]) => {
       const l = aAcheterL.filter((x) => x.rayon === id).sort((a, b) => (coches.has(a.id) - coches.has(b.id)) || a.nom.localeCompare(b.nom));
@@ -134,6 +141,8 @@
       ${depasse ? `<div class="alerte">Les plus chers : ${chers.map((x) => `<b>${esc(x.nom.toLowerCase())}</b> (${euros(x.prix)})`).join(", ")}.
         <button class="bouton petit" id="moins-cher" style="margin-top:8px;display:block">Proposer des repas moins chers</button></div>` : ""}
       ${aAcheterL.length ? rayons : `<div class="carte"><p style="margin:0">Tout est déjà au placard ou mangé. Rien à acheter !</p></div>`}
+      ${retiresL.length ? `<details class="carte"><summary><b>Retirés de la liste (${retiresL.length})</b> <span class="doux">pour cette semaine</span></summary>
+        ${retiresL.map((x) => `<div class="ligne-sb" style="margin:6px 0;align-items:center"><span>${esc(x.nom)} <span class="doux">${aAcheter(x)}</span></span><button class="puce-btn petit" data-remettre="${x.id}">Remettre</button></div>`).join("")}</details>` : ""}
       ${maison.length ? `<details class="carte"><summary><b>Déjà à la maison (${maison.length})</b> <span class="doux">selon ton placard</span></summary>
         ${maison.map((x) => `<div class="ligne-sb" style="margin:6px 0"><span>${esc(x.nom)}</span><span class="doux">${aAcheter(x)}</span></div>`).join("")}</details>` : ""}
       <div class="ligne" style="gap:8px">
@@ -149,6 +158,19 @@
       const s = new Set(vue.plan.coches || []);
       c.checked ? s.add(c.dataset.art) : s.delete(c.dataset.art);
       vue.plan.coches = [...s];
+      await sauverPlan(); afficher();
+    }));
+    // la croix : l'article sort de la liste (pour cette semaine), on peut le remettre plus bas
+    $$("[data-retirer]").forEach((b) => (b.onclick = async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const id = b.dataset.retirer, nom = RC().INGREDIENTS[id][0];
+      vue.plan.retires = [...new Set([...(vue.plan.retires || []), id])];
+      vue.plan.coches = (vue.plan.coches || []).filter((x) => x !== id);
+      await sauverPlan(); afficher();
+      A().toast(`${nom} retiré de la liste`);
+    }));
+    $$("[data-remettre]").forEach((b) => (b.onclick = async () => {
+      vue.plan.retires = (vue.plan.retires || []).filter((x) => x !== b.dataset.remettre);
       await sauverPlan(); afficher();
     }));
     $("#partager").onclick = async () => {
@@ -189,6 +211,9 @@
     }
     const pl = M().placard();
     const ing = Object.entries(RC().INGREDIENTS);
+    // produits ajoutés à la main (absents du livre de recettes) : « libre:Nom »
+    const libres = [...pl].filter((k) => k.startsWith(LIBRE));
+    const puceLibre = (k) => `<label class="puce"><input type="checkbox" data-pl="${esc(k)}" checked><span>${esc(k.slice(LIBRE.length))}</span></label>`;
     ecran.innerHTML = `${segment("placard")}
       <div class="carte">
         <p style="margin-top:0">Coche ce que tu as à la maison. Ce ne sera pas dans la liste de courses, et les menus utiliseront ces produits en priorité.</p>
@@ -199,9 +224,20 @@
         ${T().bouton()}
       </div>
       <div id="derniers-tickets"></div>
+      <div class="carte">
+        <label style="margin-top:0">Chercher ou ajouter un produit</label>
+        <div class="ligne" style="gap:8px;align-items:center">
+          <input id="pl-saisie" type="search" placeholder="ex. : riz, sauce tomate, chips…" autocomplete="off" enterkeyhint="done">
+          <button type="button" class="bouton petit" id="pl-ajout" style="flex:none">Ajouter</button>
+        </div>
+        <p class="doux" style="margin:6px 0 0">Tape un nom : la liste se filtre. S'il n'y est pas, « Ajouter » le range dans « Mes autres produits ».</p>
+      </div>
+      <div class="carte" data-rayon="libres" ${libres.length ? "" : "hidden"}><h3 style="margin-top:0">Mes autres produits</h3>
+        <div class="puces" id="pl-libres">${libres.map(puceLibre).join("")}</div>
+        <p class="doux" style="margin-bottom:0">Décoche un produit pour l'enlever du placard.</p></div>
       ${RAYONS.map(([id, nom]) => {
         const l = ing.filter(([, v]) => v[2] === id).sort((a, b) => a[1][0].localeCompare(b[1][0]));
-        return l.length ? `<div class="carte"><h3 style="margin-top:0">${nom}</h3><div class="puces">${l.map(([k, v]) =>
+        return l.length ? `<div class="carte" data-rayon="${id}"><h3 style="margin-top:0">${nom}</h3><div class="puces">${l.map(([k, v]) =>
           `<label class="puce"><input type="checkbox" data-pl="${k}" ${pl.has(k) ? "checked" : ""}><span>${esc(v[0])}</span></label>`).join("")}</div></div>` : "";
       }).join("")}
       <button class="lien" id="vider">Tout décocher</button>`;
@@ -212,6 +248,33 @@
     };
     $$("[data-pl]").forEach((c) => (c.onchange = enregistrer));
     A().$("#vider").onclick = () => { $$("[data-pl]").forEach((c) => (c.checked = false)); enregistrer(); };
+    // recherche : on n'affiche que les produits qui correspondent
+    const saisie = A().$("#pl-saisie");
+    const filtrer = () => {
+      const q = normer(saisie.value);
+      $$("[data-pl]").forEach((c) => (c.closest(".puce").hidden = !!q && !normer(c.nextElementSibling.textContent).includes(q)));
+      $$("[data-rayon]").forEach((carte) => (carte.hidden = !carte.querySelector(".puce:not([hidden])")));
+    };
+    saisie.oninput = filtrer;
+    const ajouter = () => {
+      const noms = M().decouper(saisie.value);
+      if (!noms.length) return saisie.focus();
+      const msgs = [];
+      noms.forEach((nom) => {
+        const q = normer(nom), q1 = q.replace(/s$/, "");
+        // déjà dans la liste : on le coche
+        const c = $$("[data-pl]").find((x) => { const t = normer(x.nextElementSibling.textContent); return t === q || t.replace(/s$/, "") === q1 || t.split(" (")[0].replace(/s$/, "") === q1; });
+        if (c) { c.checked = true; msgs.push(c.nextElementSibling.textContent + " coché"); return; }
+        const k = LIBRE + nom.charAt(0).toUpperCase() + nom.slice(1);
+        A().$("#pl-libres").insertAdjacentHTML("beforeend", puceLibre(k));
+        A().$("#pl-libres").lastElementChild.querySelector("input").onchange = enregistrer;
+        msgs.push(nom + " ajouté");
+      });
+      saisie.value = ""; filtrer(); enregistrer();
+      A().toast(msgs.join(" · "));
+    };
+    A().$("#pl-ajout").onclick = ajouter;
+    saisie.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(); } };
     T().brancher("#placard");
     T().derniers(A().$("#derniers-tickets"));
   }

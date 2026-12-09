@@ -346,7 +346,7 @@
       if (prevu?.dehors) { quoi = "Cantine ou restaurant"; info = fait ? `${kcalNote} kcal notées` : `vise environ ${prevu.kcal} kcal`; }
       else if (prevu && !prevu.aucun && (prevu.mange || !notes.length)) {
         quoi = `<button data-recette="${r.id}">${esc(prevu.nom)}</button>`;
-        info = fait ? `${(kcalNote || prevu.kcal).toLocaleString("fr-FR")} kcal · noté` : [`${prevu.kcal.toLocaleString("fr-FR")} kcal`, prevu.reste ? "reste du dîner d'hier" : null, prevu.double ? "cuisiner pour 2 (demain midi)" : null].filter(Boolean).join(" · ");
+        info = fait ? `${(kcalNote || prevu.kcal).toLocaleString("fr-FR")} kcal · noté` : [`${prevu.kcal.toLocaleString("fr-FR")} kcal`, prevu.desserts?.length ? "+ " + prevu.desserts.join(", ") : null, prevu.reste ? "reste du dîner d'hier" : null, prevu.double ? "cuisiner pour 2 (demain midi)" : null].filter(Boolean).join(" · ");
       } else if (notes.length) { quoi = esc(notes.slice(0, 2).map((e) => e.nom).join(", ") + (notes.length > 2 ? ` et ${notes.length - 2} autre${notes.length > 3 ? "s" : ""}` : "")); info = `${kcalNote.toLocaleString("fr-FR")} kcal · noté${prevu && !prevu.aucun && !prevu.dehors ? " (hors menu)" : ""}`; }
       else quoi = "Rien de noté";
       if (!fait && !sansRepas) actions = prevu && !prevu.aucun && !prevu.dehors

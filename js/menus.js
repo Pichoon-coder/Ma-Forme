@@ -49,7 +49,9 @@
     aime_autres: "", petit_dej: "sucre", dejeuner: "maison", collation: true, restes: true,
     temps_semaine: 30, temps_weekend: 60, niveau: "alaise", materiel: ["plaques", "four", "micro_ondes"],
     personnes: 1, budget: null,
+    desserts: { fruit: ["petit_dej", "dejeuner", "diner"], laitage: ["petit_dej", "dejeuner", "diner"] },
   };
+  const REPAS_DESSERT = [["petit_dej", "Petit-déj"], ["dejeuner", "Déjeuner"], ["diner", "Dîner"], ["collation", "Collation"]];
   // Part de l'objectif du jour pour chaque repas (repères courants : 25 / 35 / 30 / 10 %)
   const PARTS = { petit_dej: 25, dejeuner: 35, diner: 30, collation: 10 };
   const NOMS_REPAS = { petit_dej: "Petit-déjeuner", dejeuner: "Déjeuner", diner: "Dîner", collation: "Collation" };
@@ -58,6 +60,11 @@
   const libelles = (liste, vals) => (vals || []).map((v) => libelle(liste, v));
   const dispo = () => A().DB.modeDemo || (A().etat.profil && "pref_repas" in A().etat.profil);
   const prefs = () => A().etat.profil?.pref_repas || null;
+  // « céleri, navets et petits pois » → ["céleri", "navets", "petits pois"]
+  const decouper = (t) => String(t || "").split(/[,;/\n]+| et /).map((m) => m.trim()).filter((m) => m.length > 1)
+    .filter((m, i, l) => l.findIndex((x) => x.toLowerCase() === m.toLowerCase()) === i);
+  // fruit et laitage en fin de repas (anciens profils : à chaque repas principal)
+  const desserts = (pr) => pr?.desserts || PAR_DEFAUT.desserts;
 
   // ---------------- Répartition des calories ----------------
   function repasPrevus(pr) {
@@ -151,6 +158,13 @@
     const { ecran, $, $$, esc, toast, DB, etat } = A();
     if (!dispo()) { location.hash = "#menus"; return; }
     const pr = { ...PAR_DEFAUT, ...(prefs() || {}) };
+    const des = desserts(pr);
+    // aliments écrits à la main : affichés comme des puces cochées (décocher = retirer)
+    const libres = (nom, texte) => decouper(texte).map((m) =>
+      `<label class="puce"><input type="checkbox" name="${nom}" value="${esc(m)}" checked><span>${esc(m)}</span></label>`).join("");
+    const ajoutLibre = (cle, exemple) => `<div class="ligne" style="gap:8px;align-items:center">
+        <input id="saisie-${cle}" placeholder="${exemple}" enterkeyhint="done" autocomplete="off">
+        <button type="button" class="bouton petit" data-ajout="${cle}" style="flex:none">Ajouter</button></div>`;
     const coche = (vals, v) => ((vals || []).map(String).includes(String(v)) ? "checked" : "");
     const puces = (nom, options, valeurs, type = "checkbox") => `<div class="puces">${options.map(([v, l]) =>
       `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div>`;
@@ -164,16 +178,21 @@
         ${puces("allergies", ALLERGIES, pr.allergies)}` },
       { ico: "thumb-down", titre: "Ce que tu n'aimes pas", html: `
         <p class="doux" style="margin-top:0">Ces aliments seront évités autant que possible.</p>
-        ${puces("degouts", DEGOUTS, pr.degouts)}
-        <label>Autre chose ?</label><input name="degouts_autres" value="${esc(pr.degouts_autres)}" placeholder="ex. : céleri, navets, petits pois">` },
+        ${puces("degouts", DEGOUTS, pr.degouts).replace("</div>", libres("degouts_libres", pr.degouts_autres) + "</div>")}
+        <label>Autre chose ?</label>${ajoutLibre("degouts", "ex. : céleri, navets, petits pois")}` },
       { ico: "star", titre: "Ce que tu aimes", html: `
         <label>Les cuisines que tu aimes</label>${puces("cuisines", CUISINES, pr.cuisines)}
-        <label>Des plats ou aliments préférés ?</label><input name="aime_autres" value="${esc(pr.aime_autres)}" placeholder="ex. : poulet, gratins, pâtes, curry">
+        <label>Des plats ou aliments préférés ?</label>
+        <div class="puces" id="puces-aime">${libres("aime_libres", pr.aime_autres)}</div>
+        ${ajoutLibre("aime", "ex. : poulet, gratins, pâtes, curry")}
         <label>Au petit-déjeuner</label>${puces("petit_dej", PETIT_DEJ, pr.petit_dej, "radio")}` },
       { ico: "calendar", titre: "Ton organisation", html: `
         <label>Le midi en semaine</label>${puces("dejeuner", DEJEUNER, pr.dejeuner, "radio")}
         <label class="puce" style="margin-top:12px;display:block"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Cuisiner le soir en double pour le lendemain midi</span></label>
         <label class="puce" style="margin-top:8px;display:block"><input type="checkbox" name="collation" ${pr.collation ? "checked" : ""}><span>Prévoir une collation dans la journée</span></label>
+        <label>Un fruit en fin de repas, au…</label>${puces("fruit_repas", REPAS_DESSERT, des.fruit)}
+        <label>Un laitage (yaourt, fromage blanc, fromage…), au…</label>${puces("laitage_repas", REPAS_DESSERT, des.laitage)}
+        <p class="doux" style="margin-bottom:0">Ils sont comptés dans les calories du repas (le plat est un peu réduit) et ajoutés à la liste de courses.</p>
         <label>Temps pour cuisiner un repas, en semaine</label>${puces("temps_semaine", TEMPS, pr.temps_semaine, "radio")}
         <label>Et le week-end</label>${puces("temps_weekend", TEMPS, pr.temps_weekend, "radio")}` },
       { ico: "tool", titre: "Ta cuisine", html: `
@@ -218,6 +237,27 @@
     }
     montrer();
 
+    // « Ajouter » : le mot rejoint la liste de puces au-dessus
+    function ajouter(cle) {
+      const champ = $("#saisie-" + cle);
+      const zone = cle === "degouts" ? champ.closest(".q-etape").querySelector(".puces") : $("#puces-aime");
+      const nom = cle + "_libres";
+      decouper(champ.value).forEach((m) => {
+        const n = norm(m).replace(/s$/, "");
+        // déjà dans la liste (proposée ou ajoutée) : on la coche
+        const existe = [...zone.querySelectorAll("input")].find((c) => {
+          const t = norm(c.nextElementSibling.textContent);
+          return t === norm(m) || t.replace(/s$/, "") === n || (c.name === "degouts" && t.split(/[ ,/]+/).some((w) => w.replace(/s$/, "") === n));
+        });
+        if (existe) { existe.checked = true; return; }
+        zone.insertAdjacentHTML("beforeend", `<label class="puce"><input type="checkbox" name="${nom}" value="${esc(m)}" checked><span>${esc(m)}</span></label>`);
+      });
+      champ.value = "";
+      champ.focus();
+    }
+    $$("[data-ajout]").forEach((b) => (b.onclick = () => ajouter(b.dataset.ajout)));
+    ["degouts", "aime"].forEach((cle) => ($("#saisie-" + cle).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(cle); } }));
+
     $("#f-menus").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
@@ -226,13 +266,14 @@
         exclusions: f.getAll("exclusions"),
         allergies: f.getAll("allergies"),
         degouts: f.getAll("degouts"),
-        degouts_autres: (f.get("degouts_autres") || "").trim(),
+        degouts_autres: [...f.getAll("degouts_libres"), ...decouper($("#saisie-degouts").value)].join(", "),
         cuisines: f.getAll("cuisines"),
-        aime_autres: (f.get("aime_autres") || "").trim(),
+        aime_autres: [...f.getAll("aime_libres"), ...decouper($("#saisie-aime").value)].join(", "),
         petit_dej: f.get("petit_dej") || "sucre",
         dejeuner: f.get("dejeuner") || "maison",
         restes: !!f.get("restes"),
         collation: !!f.get("collation"),
+        desserts: { fruit: f.getAll("fruit_repas"), laitage: f.getAll("laitage_repas") },
         temps_semaine: Number(f.get("temps_semaine") || 30),
         temps_weekend: Number(f.get("temps_weekend") || 60),
         niveau: f.get("niveau") || "alaise",
@@ -337,6 +378,88 @@
     return Math.round(Math.min(maxi, Math.max(mini, cible / k)) * 20) / 20;
   }
 
+  // ---------------- Fruit et laitage en fin de repas ----------------
+  // [quantité en g, libellé d'une portion]
+  const FRUITS = { pomme: [150, "1 pomme"], banane: [120, "1 banane"], orange: [150, "1 orange"], kiwi: [150, "2 kiwis"], poire: [170, "1 poire"], clementine: [120, "2 clémentines"] };
+  const LAITAGES = { yaourt: [125, "1 yaourt nature"], fromage_blanc: [100, "1 fromage blanc (100 g)"], petit_suisse: [120, "2 petits-suisses"], yaourt_grec: [125, "1 yaourt à la grecque"], camembert: [30, "1 part de camembert (30 g)"] };
+  // la recette en contient déjà : on n'en rajoute pas
+  const DEJA_FRUIT = new Set([...Object.keys(FRUITS), "fruits_rouges", "compote"]);
+  const DEJA_LAIT = new Set(["yaourt", "fromage_blanc", "petit_suisse", "yaourt_grec", "lait"]);
+  const sigDesserts = (pr) => JSON.stringify(desserts(pr)) + (pr.degouts || []).join() + (pr.degouts_autres || "") + (pr.allergies || []).join() + pr.regime;
+  // un fruit ou un laitage possible pour ces préférences ?
+  function permis(id, pr) {
+    const [nom, , , , tags] = RC().INGREDIENTS[id];
+    const t = new Set(tags.split(" ").filter(Boolean));
+    if ((pr.allergies || []).some((a) => t.has(a))) return false;
+    if (pr.regime === "vegan" && t.has("lait")) return false;
+    if ((pr.degouts || []).some((d) => t.has(d) || (d === "fromage_fort" && id === "camembert"))) return false;
+    const mots = decouper(pr.degouts_autres).map((m) => norm(m).replace(/s$/, "")).filter((m) => m.length > 2);
+    return !mots.some((m) => norm(nom).includes(m));
+  }
+  function choisirDessert(liste, pr, ctx, sauf) {
+    const pl = ctx.pl || placard();
+    let meilleur = null, score = -Infinity;
+    for (const id of Object.keys(liste)) {
+      if (id === sauf || !permis(id, pr)) continue;
+      const s = ctx.rnd() * 2 + (pl.has(id) ? 1 : 0) - (ctx.desserts[id] || 0) * 1.5;
+      if (s > score) { score = s; meilleur = id; }
+    }
+    if (meilleur) ctx.desserts[meilleur] = (ctx.desserts[meilleur] || 0) + 1;
+    return meilleur;
+  }
+  // kcal du fruit + laitage d'un repas
+  const kcalDesserts = (m) => [m.fruit && [m.fruit, FRUITS[m.fruit]?.[0]], m.laitage && [m.laitage, LAITAGES[m.laitage]?.[0]]]
+    .filter((x) => x && x[1]).reduce((s, [id, g]) => s + ((ciqMap[String(RC().INGREDIENTS[id][1])]?.kcal100 || 0) * g) / 100, 0);
+  // ajoute (ou retire) fruit et laitage, puis recalcule la portion du plat pour rester dans les calories du repas
+  function garnir(m, type, pr, ctx) {
+    if (!m || !m.r || m.mange) return m;
+    const r = recette(m.r);
+    if (!r) return m;
+    const d = desserts(pr), ing = Object.keys(r.ing);
+    const veut = (cle, deja) => d[cle].includes(type) && !ing.some((id) => deja.has(id));
+    m.fruit = veut("fruit", DEJA_FRUIT) ? (m.fruit && FRUITS[m.fruit] && permis(m.fruit, pr) ? m.fruit : choisirDessert(FRUITS, pr, ctx)) || undefined : undefined;
+    m.laitage = veut("laitage", DEJA_LAIT) ? (m.laitage && LAITAGES[m.laitage] && permis(m.laitage, pr) ? m.laitage : choisirDessert(LAITAGES, pr, ctx)) || undefined : undefined;
+    if (!m.fruit) delete m.fruit;
+    if (!m.laitage) delete m.laitage;
+    const cible = repartition(pr).repas.find((x) => x.id === type)?.kcal;
+    if (cible) m.f = facteur(r, Math.max(cible * 0.45, cible - kcalDesserts(m)), type);
+    return m;
+  }
+  // semaine enregistrée avant cette version (ou goûts modifiés) : on complète les repas à venir
+  function garnirPlan(plan, pr, depuis) {
+    if (!plan || plan.dsig === sigDesserts(pr)) return false;
+    const ctx = { rnd: Math.random, desserts: {}, pl: placard() };
+    for (const [date, j] of Object.entries(plan.jours)) {
+      if (date < depuis) continue;
+      ORDRE.forEach((t) => garnir(j[t], t, pr, ctx));
+    }
+    plan.dsig = sigDesserts(pr);
+    return true;
+  }
+  // tous les ingrédients d'un repas (plat × portion + fruit + laitage), en g
+  function contenuRepas(m) {
+    const r = recette(m.r), out = {};
+    if (r) for (const [id, g] of Object.entries(r.ing)) out[id] = g * m.f;
+    if (m.fruit && FRUITS[m.fruit]) out[m.fruit] = (out[m.fruit] || 0) + FRUITS[m.fruit][0];
+    if (m.laitage && LAITAGES[m.laitage]) out[m.laitage] = (out[m.laitage] || 0) + LAITAGES[m.laitage][0];
+    return out;
+  }
+  function nutriAliment(id, g) {
+    const al = ciqMap[String(RC().INGREDIENTS[id][1])] || {}, q = g / 100;
+    return { kcal: (al.kcal100 || 0) * q, proteines: (al.prot100 || 0) * q, glucides: (al.gluc100 || 0) * q, lipides: (al.lip100 || 0) * q, g, al };
+  }
+  // valeurs du repas complet
+  function nutriRepas(m) {
+    const v = nutri(recette(m.r), m.f);
+    [[m.fruit, FRUITS], [m.laitage, LAITAGES]].forEach(([id, l]) => {
+      if (!id || !l[id]) return;
+      const x = nutriAliment(id, l[id][0]);
+      ["kcal", "proteines", "glucides", "lipides", "g"].forEach((k) => (v[k] += x[k]));
+    });
+    return v;
+  }
+  const libDesserts = (m) => [m.fruit && FRUITS[m.fruit]?.[1], m.laitage && LAITAGES[m.laitage]?.[1]].filter(Boolean);
+
   // ---------------- Placard et budget ----------------
   // Basiques supposés à la maison tant que le placard n'a jamais été rempli
   const BASIQUES = ["huile_olive", "huile_colza", "vinaigre", "moutarde", "bouillon", "curry", "paprika", "cumin", "sucre", "farine"];
@@ -353,7 +476,7 @@
   function contexte(pr, rnd, utilise, economie = 3) {
     const cibles = {};
     repartition(pr).repas.forEach((x) => (cibles[x.id] = x.kcal));
-    return { rnd, utilise, cibles, pl: placard(), economie };
+    return { rnd, utilise, cibles, pl: placard(), economie, desserts: {} };
   }
 
   // Choisit la meilleure recette pour un repas
@@ -433,7 +556,9 @@
       const d = jours[ajouterJours(lundi, i)].diner, l = jours[ajouterJours(lundi, i + 1)]?.dejeuner;
       if (d) { if (l?.reste && l.r === d.r) d.double = true; else delete d.double; }
     }
-    return { graine, cree: new Date().toISOString(), jours, coches: ancien?.coches || [] };
+    // fruit et laitage (les repas gardés aussi, sauf ceux déjà mangés)
+    Object.entries(jours).forEach(([date, j]) => ORDRE.forEach((t) => { if (!(ancien?.figer && date < ancien.figer)) garnir(j[t], t, pr, ctx); }));
+    return { graine, cree: new Date().toISOString(), jours, coches: ancien?.coches || [], retires: ancien?.retires || [], dsig: sigDesserts(pr) };
   }
 
   // ---------------- Écran « Ma semaine » ----------------
@@ -446,6 +571,7 @@
     const lundi = ajouterJours(lundiDe(aujourdhui()), sem.decal * 7);
     // relu à chaque affichage : la page Courses peut avoir modifié la semaine
     try { sem.plan = await DB.lireMenu(lundi); } catch (e) { sem.plan = null; toast("Erreur : " + e.message, 5000); }
+    if (sem.plan && garnirPlan(sem.plan, pr, aujourdhui())) await sauverSilencieux(lundi, sem.plan);
     if (sem.lundi !== lundi) {
       sem.lundi = lundi;
       const auj = aujourdhui();
@@ -455,6 +581,7 @@
     dessinerSemaine();
   }
 
+  async function sauverSilencieux(lundi, plan) { try { await A().DB.enregistrerMenu(lundi, plan); } catch (e) { /* réessayé au prochain affichage */ } }
   async function sauver() {
     try { await A().DB.enregistrerMenu(sem.lundi, sem.plan); }
     catch (e) { A().toast(/menus_semaine/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer tes menus." : "Erreur : " + e.message, 6000); }
@@ -485,12 +612,13 @@
         const titre = `<div class="ligne-sb" style="align-items:baseline;margin:0"><b>${NOMS_REPAS[t]}</b>`;
         if (m.dehors) { totalJour += cibles[t] || 0; return `<div class="carte">${titre}<span class="doux">≈ ${nb(cibles[t], 0)} kcal</span></div><p class="doux" style="margin:6px 0 0">Cantine ou restaurant : vise environ ${nb(cibles[t], 0)} kcal.</p></div>`; }
         if (m.aucun || !recette(m.r)) return `<div class="carte">${titre}<span></span></div><p class="doux" style="margin:6px 0 0">Aucune recette ne correspond à tes critères pour ce repas.</p></div>`;
-        const r = recette(m.r), v = nutri(r, m.f);
+        const r = recette(m.r), v = nutriRepas(m), des = libDesserts(m);
         totalJour += v.kcal;
         const infos = [m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null, m.double ? "cuisiner pour 2 repas (demain midi)" : null].filter(Boolean).join(" · ");
         const passe = sem.jour <= auj;
         return `<div class="carte" data-type="${t}">${titre}<span>${nb(v.kcal, 0)} kcal</span></div>
           <button class="lien-recette" data-voir="${t}">${esc(r.nom)}</button>
+          ${des.length ? `<div class="desserts">${m.fruit ? `<button class="puce-btn petit" data-autre="fruit:${t}" title="Changer le fruit">${I("apple", 14)} ${esc(FRUITS[m.fruit][1])}</button>` : ""}${m.laitage ? `<button class="puce-btn petit" data-autre="laitage:${t}" title="Changer le laitage">${I("cheese", 14)} ${esc(LAITAGES[m.laitage][1])}</button>` : ""}</div>` : ""}
           <div class="doux" style="font-size:.84rem">${infos}${m.f !== 1 ? `${infos ? " · " : ""}portion ×${String(m.f).replace(".", ",")}` : ""}</div>
           <div class="ligne" style="margin-top:8px;gap:6px">
             <button class="puce-btn" data-rempl="${t}" ${m.verrou ? "disabled" : ""}>${I("refresh", 16)} Changer</button>
@@ -519,6 +647,17 @@
     $$("[data-verrou]").forEach((b) => (b.onclick = async () => { const m = plan.jours[sem.jour][b.dataset.verrou]; m.verrou = !m.verrou; await sauver(); dessinerSemaine(); }));
     $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
     $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
+    // toucher le fruit ou le laitage : on en propose un autre
+    $$("[data-autre]").forEach((b) => (b.onclick = async () => {
+      const [cle, t] = b.dataset.autre.split(":"), m = plan.jours[sem.jour][t];
+      if (m.mange) return;
+      const ctx = { rnd: Math.random, desserts: {}, pl: placard() };
+      const nouveau = choisirDessert(cle === "fruit" ? FRUITS : LAITAGES, pr, ctx, m[cle]);
+      if (!nouveau) return A().toast("Pas d'autre choix compatible.");
+      m[cle] = nouveau;
+      garnir(m, t, pr, ctx);
+      await sauver(); dessinerSemaine();
+    }));
   }
 
   function remplacer(date, type) {
@@ -531,12 +670,14 @@
     const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: type === "dejeuner" && !weekend && pr.dejeuner === "gamelle" });
     if (!r) return A().toast("Pas d'autre recette compatible.");
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
-    plan.jours[date][type] = { r: r.id, f: facteur(r, cible, type) };
+    plan.jours[date][type] = garnir({ r: r.id, f: facteur(r, cible, type), fruit: m.fruit, laitage: m.laitage }, type, pr, ctx);
     // un dîner cuisiné en double : le déjeuner du lendemain suit
     const demain = plan.jours[ajouterJours(date, 1)];
     if (type === "diner" && m.double && demain?.dejeuner?.reste) {
-      if (r.reste) { plan.jours[date].diner.double = true; demain.dejeuner = { r: r.id, f: facteur(r, repartition(pr).repas.find((x) => x.id === "dejeuner").kcal, "dejeuner"), reste: true }; }
-      else demain.dejeuner = { ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)) };
+      const ancien = demain.dejeuner;
+      if (r.reste) { plan.jours[date].diner.double = true; demain.dejeuner = { r: r.id, f: 1, reste: true, fruit: ancien.fruit, laitage: ancien.laitage }; }
+      else demain.dejeuner = { ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)), fruit: ancien.fruit, laitage: ancien.laitage };
+      garnir(demain.dejeuner, "dejeuner", pr, ctx);
     }
     // un déjeuner « reste » remplacé : la veille n'est plus cuisinée en double
     if (type === "dejeuner" && m.reste) { const veille = plan.jours[ajouterJours(date, -1)]; if (veille?.diner) delete veille.diner.double; }
@@ -552,15 +693,28 @@
     const { DB, toast } = A();
     const m = sem.plan.jours[date][type], r = recette(m.r), v = nutri(r, m.f);
     const c = (x) => Math.round((x / v.g) * 1000) / 10;   // pour 100 g
+    const a1 = (x) => Math.round(x * 10) / 10;
     try {
       await DB.ajouterEntree({
         date, repas: type, source: "recette", code: r.id, nom: r.nom, quantite_g: Math.round(v.g),
-        kcal: Math.round(v.kcal), proteines: Math.round(v.proteines * 10) / 10, glucides: Math.round(v.glucides * 10) / 10, lipides: Math.round(v.lipides * 10) / 10,
+        kcal: Math.round(v.kcal), proteines: a1(v.proteines), glucides: a1(v.glucides), lipides: a1(v.lipides),
         kcal100: c(v.kcal), prot100: c(v.proteines), gluc100: c(v.glucides), lip100: c(v.lipides), portion_g: Math.round(v.g), portion_label: "1 portion",
       });
+      // fruit et laitage : une ligne chacun dans le journal
+      let total = v.kcal;
+      for (const [id, l] of [[m.fruit, FRUITS], [m.laitage, LAITAGES]]) {
+        if (!id || !l[id]) continue;
+        const [g, lib] = l[id], x = nutriAliment(id, g), al = x.al;
+        total += x.kcal;
+        await DB.ajouterEntree({
+          date, repas: type, source: "ciqual", code: String(RC().INGREDIENTS[id][1]), nom: lib.replace(/^\d+ (part de )?/, "").replace(/ \(.*\)$/, "").replace(/^./, (ch) => ch.toUpperCase()), quantite_g: g,
+          kcal: Math.round(x.kcal), proteines: a1(x.proteines), glucides: a1(x.glucides), lipides: a1(x.lipides),
+          kcal100: al.kcal100 || 0, prot100: al.prot100 || 0, gluc100: al.gluc100 || 0, lip100: al.lip100 || 0, portion_g: g, portion_label: lib,
+        });
+      }
       m.mange = true;
       await sauver();
-      toast(`Ajouté au journal : ${Math.round(v.kcal)} kcal`);
+      toast(`Ajouté au journal : ${Math.round(total)} kcal`);
       if (apres) return true;
       sem.detail ? ecranRecette() : dessinerSemaine();
     } catch (e) { toast("Erreur : " + e.message, 5000); return false; }
@@ -580,7 +734,7 @@
   function ecranRecette() {
     const { ecran, $, esc, nb, aujourdhui, ajouterJours } = A();
     const { date, type } = sem.detail, m = sem.plan.jours[date][type], r = recette(m.r);
-    const v = nutri(r, m.f);
+    const v = nutriRepas(m), des = libDesserts(m);
     // dîner cuisiné en double : quantités pour les 2 repas
     const demain = sem.plan.jours[ajouterJours(date, 1)]?.dejeuner;
     const fCuisine = m.reste ? 0 : m.f + (m.double && demain?.reste ? demain.f : 0);
@@ -596,6 +750,9 @@
           <div><b>${nb(v.lipides, 0)} g</b><div class="doux">lipides</div></div>
         </div>
       </div>
+      ${des.length ? `<div class="carte"><h3 style="margin-top:0">En fin de repas</h3>
+        ${[[m.fruit, FRUITS], [m.laitage, LAITAGES]].filter(([id, l]) => id && l[id]).map(([id, l]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(l[id][1])}</span><b>${nb(nutriAliment(id, l[id][0]).kcal, 0)} kcal</b></div>`).join("")}
+        <p class="doux" style="margin-bottom:0">Compris dans les calories ci-dessus : la portion du plat est ajustée en conséquence.</p></div>` : ""}
       ${m.reste ? `<div class="alerte">C'est le reste du dîner d'hier : rien à cuisiner, la portion ci-dessous est à réchauffer.</div>` : ""}
       <div class="carte">
         <h3 style="margin-top:0">Ingrédients ${fCuisine > m.f ? "pour 2 repas (ce soir + demain midi)" : "pour 1 portion"}</h3>
@@ -618,6 +775,7 @@
     if (sem.lundi !== lundi || !sem.plan) {
       const plan = await DB.lireMenu(lundi);
       sem.lundi = lundi; sem.plan = plan; sem.jour = date; sem.detail = null;
+      if (plan && prefs()) { await chargerCiqual(); if (garnirPlan(plan, prefs(), aujourdhui())) await sauverSilencieux(lundi, plan); }
       sem.decal = Math.round((new Date(lundi + "T12:00:00") - new Date(lundiDe(aujourdhui()) + "T12:00:00")) / (7 * 864e5));
     }
     await chargerCiqual();
@@ -634,7 +792,7 @@
     const weekend = [0, 6].includes(new Date(date + "T12:00:00").getDay());
     return ORDRE.filter((t) => j[t]).map((t) => {
       const m = j[t], r = !m.dehors && !m.aucun ? recette(m.r) : null;
-      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], kcal: r ? Math.round(nutri(r, m.f).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && !weekend && pr.dejeuner === "gamelle" };
+      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && !weekend && pr.dejeuner === "gamelle" };
     });
   }
   async function noterDepuis(date, type) {
@@ -648,5 +806,5 @@
     if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
   }
 
-  window.EcranMenus = { placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  window.EcranMenus = { contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();
