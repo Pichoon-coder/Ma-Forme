@@ -286,3 +286,18 @@ pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius
 .q-progres .ch-barre { flex: 1; }
 .q-progres .ch-barre > div { background: var(--principal); transition: width .3s; }
 #q-nav .bouton[hidden] { display: none; }
+
+/* ---------------- MENUS (semaine) ---------------- */
+.jours-semaine { display: flex; gap: 4px; }
+.jours-semaine button { flex: 1; border: 1.5px solid var(--bord); background: var(--carte); color: var(--texte); border-radius: 12px; padding: 6px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; font-size: .75rem; }
+.jours-semaine button b { font-size: 1rem; }
+.jours-semaine button.aujourdhui { border-color: var(--accent); }
+.jours-semaine button.actif { background: var(--principal); border-color: var(--principal); color: #fff; }
+.lien-recette { display: block; background: none; border: none; padding: 6px 0 2px; text-align: left; font-size: 1.02rem; font-weight: 600; color: var(--principal-texte); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.puce-btn.actif { background: var(--principal); color: #fff; border-color: var(--principal); }
+.puce-btn:disabled { opacity: .6; cursor: default; }
+.puce-btn.actif:disabled { opacity: 1; }
+.etapes { margin: 0; padding-left: 22px; }
+.etapes li { margin: 6px 0; }
+.ligne-sb { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ligne-sb > b, .ligne-sb > span:last-child { flex: none; text-align: right; }

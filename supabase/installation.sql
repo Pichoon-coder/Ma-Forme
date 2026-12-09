@@ -277,3 +277,17 @@ alter table public.profils add column if not exists part_sport integer default 1
 -- #####################################################################
 
 alter table public.profils add column if not exists pref_repas jsonb;
+
+-- Menus de la semaine proposés par l'appli (une ligne par semaine)
+create table if not exists public.menus_semaine (
+  user_id uuid not null references auth.users on delete cascade default auth.uid(),
+  lundi date not null,
+  contenu jsonb not null,
+  maj timestamptz default now(),
+  primary key (user_id, lundi)
+);
+alter table public.menus_semaine enable row level security;
+drop policy if exists "menus perso" on public.menus_semaine;
+create policy "menus perso" on public.menus_semaine for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.menus_semaine to authenticated;
+grant all on public.menus_semaine to service_role;
