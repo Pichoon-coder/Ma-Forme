@@ -25,6 +25,11 @@
   const euros = (v) => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
   const vue = { decal: 0, lundi: null, plan: null };
   const LIBRE = "libre:";
+  // « libre:epicerie:Chips » → { rayon: "epicerie", nom: "Chips" } ; « libre:Chips » → rayon « autres »
+  function lireLibre(k) {
+    const reste = k.slice(LIBRE.length), i = reste.indexOf(":"), r = i > 0 ? reste.slice(0, i) : "";
+    return RAYONS.some(([id]) => id === r) || r === "autres" ? { k, rayon: r, nom: reste.slice(i + 1) } : { k, rayon: "autres", nom: reste };
+  }
   const normer = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").trim();
   const placardDispo = () => A().DB.modeDemo || (A().etat.profil && "placard" in A().etat.profil);
 
@@ -211,9 +216,16 @@
     }
     const pl = M().placard();
     const ing = Object.entries(RC().INGREDIENTS);
-    // produits ajoutés à la main (absents du livre de recettes) : « libre:Nom »
-    const libres = [...pl].filter((k) => k.startsWith(LIBRE));
-    const puceLibre = (k) => `<label class="puce"><input type="checkbox" data-pl="${esc(k)}" checked><span>${esc(k.slice(LIBRE.length))}</span></label>`;
+    // produits ajoutés à la main (absents du livre de recettes) : « libre:rayon:Nom »
+    // (les anciens « libre:Nom » vont dans « Mes autres produits »)
+    const CATS = [...RAYONS, ["autres", "Mes autres produits"]];
+    const libres = [...pl].filter((k) => k.startsWith(LIBRE)).map(lireLibre);
+    const puceLibre = (x) => `<label class="puce puce-libre"><input type="checkbox" data-pl="${esc(x.k)}" checked><span>${esc(x.nom)}<button type="button" class="puce-x" data-suppr aria-label="Supprimer ${esc(x.nom)}">${I("x", 14)}</button></span></label>`;
+    const ajoutLigne = (id) => `<label>Autre chose ?</label>
+        <div class="ligne" style="gap:8px;align-items:center">
+          <input data-saisie="${id}" placeholder="${id === "autres" ? "ex. : chips, café, sirop" : "ajouter un produit"}" autocomplete="off" enterkeyhint="done">
+          <button type="button" class="bouton petit" data-ajout="${id}" style="flex:none">Ajouter</button>
+        </div>`;
     ecran.innerHTML = `${segment("placard")}
       <div class="carte">
         <p style="margin-top:0">Coche ce que tu as à la maison. Ce ne sera pas dans la liste de courses, et les menus utiliseront ces produits en priorité.</p>
@@ -225,56 +237,68 @@
       </div>
       <div id="derniers-tickets"></div>
       <div class="carte">
-        <label style="margin-top:0">Chercher ou ajouter un produit</label>
-        <div class="ligne" style="gap:8px;align-items:center">
-          <input id="pl-saisie" type="search" placeholder="ex. : riz, sauce tomate, chips…" autocomplete="off" enterkeyhint="done">
-          <button type="button" class="bouton petit" id="pl-ajout" style="flex:none">Ajouter</button>
-        </div>
-        <p class="doux" style="margin:6px 0 0">Tape un nom : la liste se filtre. S'il n'y est pas, « Ajouter » le range dans « Mes autres produits ».</p>
+        <label style="margin-top:0">Chercher un produit</label>
+        <input id="pl-saisie" type="search" placeholder="ex. : riz, yaourt, poulet…" autocomplete="off" enterkeyhint="search">
+        <p class="doux" id="pl-rien" style="margin:6px 0 0" hidden>Pas dans la liste : ajoute-le dans sa catégorie avec « Autre chose ? » (ou dans « Mes autres produits », tout en bas).</p>
       </div>
-      <div class="carte" data-rayon="libres" ${libres.length ? "" : "hidden"}><h3 style="margin-top:0">Mes autres produits</h3>
-        <div class="puces" id="pl-libres">${libres.map(puceLibre).join("")}</div>
-        <p class="doux" style="margin-bottom:0">Décoche un produit pour l'enlever du placard.</p></div>
-      ${RAYONS.map(([id, nom]) => {
+      ${CATS.map(([id, nom]) => {
         const l = ing.filter(([, v]) => v[2] === id).sort((a, b) => a[1][0].localeCompare(b[1][0]));
-        return l.length ? `<div class="carte" data-rayon="${id}"><h3 style="margin-top:0">${nom}</h3><div class="puces">${l.map(([k, v]) =>
-          `<label class="puce"><input type="checkbox" data-pl="${k}" ${pl.has(k) ? "checked" : ""}><span>${esc(v[0])}</span></label>`).join("")}</div></div>` : "";
+        const lib = libres.filter((x) => x.rayon === id);
+        return `<div class="carte" data-rayon="${id}"><h3 style="margin-top:0">${nom}</h3>
+          <div class="puces">${l.map(([k, v]) => `<label class="puce"><input type="checkbox" data-pl="${k}" ${pl.has(k) ? "checked" : ""}><span>${esc(v[0])}</span></label>`).join("")}${lib.map(puceLibre).join("")}</div>
+          ${id === "autres" && !lib.length ? `<p class="doux" style="margin:0">Ce qui ne rentre dans aucune catégorie.</p>` : ""}
+          ${ajoutLigne(id)}</div>`;
       }).join("")}
+      <p class="doux" style="margin:0 4px 8px">Les produits que tu ajoutes ont une petite croix pour les supprimer.</p>
       <button class="lien" id="vider">Tout décocher</button>`;
     let minuterie = null;
     const enregistrer = () => {
       clearTimeout(minuterie);
       minuterie = setTimeout(() => sauverPlacard($$("[data-pl]").filter((c) => c.checked).map((c) => c.dataset.pl)), 600);
     };
+    const brancherLibre = (puce) => {
+      puce.querySelector("input").onchange = enregistrer;
+      puce.querySelector("[data-suppr]").onclick = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const nom = puce.textContent.trim();
+        puce.remove(); enregistrer();
+        A().toast(`${nom} supprimé du placard`);
+      };
+    };
     $$("[data-pl]").forEach((c) => (c.onchange = enregistrer));
+    $$(".puce-libre").forEach(brancherLibre);
     A().$("#vider").onclick = () => { $$("[data-pl]").forEach((c) => (c.checked = false)); enregistrer(); };
     // recherche : on n'affiche que les produits qui correspondent
     const saisie = A().$("#pl-saisie");
     const filtrer = () => {
       const q = normer(saisie.value);
-      $$("[data-pl]").forEach((c) => (c.closest(".puce").hidden = !!q && !normer(c.nextElementSibling.textContent).includes(q)));
-      $$("[data-rayon]").forEach((carte) => (carte.hidden = !carte.querySelector(".puce:not([hidden])")));
+      $$("[data-pl]").forEach((c) => (c.closest(".puce").hidden = !!q && !normer(c.closest(".puce").textContent).includes(q)));
+      $$("[data-rayon]").forEach((carte) => (carte.hidden = !!q && !carte.querySelector(".puce:not([hidden])")));
+      A().$("#pl-rien").hidden = !q || !!A().$(".puce:not([hidden]) [data-pl]");
+      if (q && A().$("#pl-rien").hidden === false) A().$("[data-rayon='autres']").hidden = false;
     };
     saisie.oninput = filtrer;
-    const ajouter = () => {
-      const noms = M().decouper(saisie.value);
-      if (!noms.length) return saisie.focus();
+    // « Ajouter » dans une catégorie : le produit devient une puce cochée de cette catégorie
+    const ajouter = (rayon) => {
+      const champ = A().$(`[data-saisie="${rayon}"]`);
+      const noms = M().decouper(champ.value);
+      if (!noms.length) return champ.focus();
       const msgs = [];
       noms.forEach((nom) => {
         const q = normer(nom), q1 = q.replace(/s$/, "");
-        // déjà dans la liste : on le coche
-        const c = $$("[data-pl]").find((x) => { const t = normer(x.nextElementSibling.textContent); return t === q || t.replace(/s$/, "") === q1 || t.split(" (")[0].replace(/s$/, "") === q1; });
-        if (c) { c.checked = true; msgs.push(c.nextElementSibling.textContent + " coché"); return; }
-        const k = LIBRE + nom.charAt(0).toUpperCase() + nom.slice(1);
-        A().$("#pl-libres").insertAdjacentHTML("beforeend", puceLibre(k));
-        A().$("#pl-libres").lastElementChild.querySelector("input").onchange = enregistrer;
+        // déjà dans le placard (proposé ou ajouté) : on le coche
+        const c = $$("[data-pl]").find((x) => { const t = normer(x.closest(".puce").textContent); return t === q || t.replace(/s$/, "") === q1 || t.split(" (")[0].replace(/s$/, "") === q1; });
+        if (c) { c.checked = true; msgs.push(c.closest(".puce").textContent.trim() + " coché"); return; }
+        const zone = A().$(`[data-rayon="${rayon}"] .puces`);
+        zone.insertAdjacentHTML("beforeend", puceLibre({ k: LIBRE + rayon + ":" + nom.charAt(0).toUpperCase() + nom.slice(1), nom: nom.charAt(0).toUpperCase() + nom.slice(1) }));
+        brancherLibre(zone.lastElementChild);
         msgs.push(nom + " ajouté");
       });
-      saisie.value = ""; filtrer(); enregistrer();
+      champ.value = ""; champ.focus(); enregistrer();
       A().toast(msgs.join(" · "));
     };
-    A().$("#pl-ajout").onclick = ajouter;
-    saisie.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(); } };
+    $$("[data-ajout]").forEach((b) => (b.onclick = () => ajouter(b.dataset.ajout)));
+    $$("[data-saisie]").forEach((ch) => (ch.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(ch.dataset.saisie); } }));
     T().brancher("#placard");
     T().derniers(A().$("#derniers-tickets"));
   }

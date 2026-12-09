@@ -409,3 +409,7 @@ details.carte summary { cursor: pointer; }
 .article-suppr { flex: none; width: 34px; height: 34px; margin: 0 -6px 0 -4px; border: none; background: none; color: var(--doux); border-radius: 99px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .article-suppr:active { background: var(--bord); }
 
+/* Placard : produits ajoutés à la main, avec une croix */
+.puce-libre span { display: inline-flex; align-items: center; gap: 4px; padding-right: 6px; }
+.puce-x { border: none; background: rgba(255,255,255,.22); color: inherit; width: 22px; height: 22px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.puce-libre input:not(:checked) + span .puce-x { background: var(--bord); }
