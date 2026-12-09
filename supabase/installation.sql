@@ -270,3 +270,10 @@ grant all on public.sante_jour to service_role;
 
 alter table public.profils add column if not exists rythme_perte numeric default 0.5;
 alter table public.profils add column if not exists part_sport integer default 100;
+
+-- #####################################################################
+--  7. Menus de la semaine : réponses au questionnaire de goûts
+--     (régime, allergies, aliments évités, temps, matériel, budget…)
+-- #####################################################################
+
+alter table public.profils add column if not exists pref_repas jsonb;

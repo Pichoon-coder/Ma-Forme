@@ -280,3 +280,9 @@ pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius
 .table-bilan tr.futur td { color: var(--doux); opacity: .6; }
 .orange-txt { color: #c2410c; }
 @media (prefers-color-scheme: dark) { .orange-txt { color: #fdba74; } }
+
+/* ---------------- MENUS (questionnaire) ---------------- */
+.q-progres { display: flex; align-items: center; gap: 10px; margin: 0 4px 12px; }
+.q-progres .ch-barre { flex: 1; }
+.q-progres .ch-barre > div { background: var(--principal); transition: width .3s; }
+#q-nav .bouton[hidden] { display: none; }
