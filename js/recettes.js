@@ -401,5 +401,82 @@ window.RECETTES = (function () {
       "Faire revenir oignon et poulet avec le curry.|Ajouter courgette en dés et lait de coco, 15 min.|Servir avec le riz."),
   ];
 
-  return { INGREDIENTS, RECETTES };
+  // =================================================================
+  //  PAIN PRÉFÉRÉ (questionnaire « Ce que tu aimes » → pref_repas.pain)
+  //  Le pain des recettes (pain, pain_complet, pain_mie_complet) est
+  //  remplacé par le pain choisi : calories Ciqual, prix et courses suivent.
+  //  Pains à burger et pita ne changent pas.
+  // =================================================================
+  // sorte : [libellé, Ciqual pain, Ciqual pain de mie, €/kg pain, €/kg pain de mie, adjectif]
+  const SORTES_PAIN = {
+    blanc: ["Blanc", 7001, 7200, 4, 3.5, "blanc"],
+    tradition: ["Tradition / levain", 7007, 7200, 5.5, 3.5, "tradition"],
+    campagne: ["Campagne", 7100, 7200, 5, 3.5, "de campagne"],
+    complet: ["Complet", 7110, 7111, 5.5, 4.5, "complet"],
+    cereales: ["Céréales / graines", 7255, 7113, 7, 5, "aux céréales"],
+    seigle: ["Seigle", 7125, 7111, 6, 4.5, "de seigle"],
+    sans_gluten: ["Sans gluten", 7130, 7116, 12, 10, "sans gluten"],
+  };
+  // forme : [libellé, poids d'un achat en g, nom à l'achat (1, plusieurs)]
+  const FORMES_PAIN = {
+    baguette: ["Baguette", 250, "baguette", "baguettes"],
+    boule: ["Boule / miche", 400, "boule", "boules"],
+    tranche: ["Pain tranché (boule ou pavé déjà coupé)", 400, "pain", "pains"],
+    mie: ["Pain de mie (en sachet)", 500, "paquet", "paquets"],
+  };
+  const PAINS_RECETTES = ["pain", "pain_complet", "pain_mie_complet"];
+
+  function nomPain(sorte, forme) {
+    const a = SORTES_PAIN[sorte][5];
+    if (forme === "baguette") {
+      if (sorte === "blanc") return "Baguette";
+      return "Baguette " + ({ complet: "complète", tradition: "tradition" }[sorte] || a);
+    }
+    if (forme === "mie") return "Pain de mie" + (sorte === "blanc" ? "" : " " + a);
+    return "Pain " + a + (forme === "boule" ? " (boule)" : " (en tranches)");
+  }
+  // id de l'ingrédient pour une sorte et une forme (créé à la demande)
+  function idPain(sorte, forme) {
+    // pas de pain de mie tradition, de campagne ou de seigle en rayon : le plus proche
+    if (forme === "mie") sorte = { tradition: "blanc", campagne: "blanc", seigle: "complet" }[sorte] || sorte;
+    const id = "pain_" + sorte + "_" + forme;
+    if (!INGREDIENTS[id]) {
+      const s = SORTES_PAIN[sorte], f = FORMES_PAIN[forme], mie = forme === "mie";
+      INGREDIENTS[id] = [nomPain(sorte, forme), mie ? s[2] : s[1], "boulangerie", mie ? s[4] : s[3],
+        sorte === "sans_gluten" ? "" : "gluten", "", f[1] + ":" + f[2] + ":" + f[3]];
+    }
+    return id;
+  }
+  // pain qui remplace celui d'une recette (null = garder celui de la recette)
+  function painChoisi(idRecette, p) {
+    const sorte = SORTES_PAIN[p?.sorte] ? p.sorte : null, forme = FORMES_PAIN[p?.forme] ? p.forme : null;
+    if (!sorte && !forme) return null;
+    // la recette demande du pain de mie (croque-monsieur…) : on garde un pain de mie
+    const mie = idRecette === "pain_mie_complet";
+    const s = sorte || (idRecette === "pain" ? "blanc" : "complet");
+    const f = mie && forme !== "tranche" ? "mie" : forme || (mie ? "mie" : "baguette");
+    return idPain(s, f);
+  }
+  const prefPain = () => window.AppAPI?.etat?.profil?.pref_repas?.pain || null;
+  RECETTES.forEach((r) => {
+    if (!Object.keys(r.ing).some((id) => PAINS_RECETTES.includes(id))) return;
+    const base = r.ing;
+    let cle = "", cache = base;
+    Object.defineProperty(r, "ing", {
+      enumerable: true,
+      get() {
+        const p = prefPain(), k = p ? p.sorte + "/" + p.forme : "";
+        if (k !== cle) {
+          cle = k; cache = {};
+          for (const [id, g] of Object.entries(base)) {
+            const n = PAINS_RECETTES.includes(id) ? painChoisi(id, p) || id : id;
+            cache[n] = (cache[n] || 0) + g;
+          }
+        }
+        return cache;
+      },
+    });
+  });
+
+  return { INGREDIENTS, RECETTES, SORTES_PAIN, FORMES_PAIN, nomPain };
 })();
