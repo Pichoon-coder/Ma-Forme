@@ -168,6 +168,14 @@
     const ajoutLibre = (cle, exemple) => `<div class="ligne" style="gap:8px;align-items:center">
         <input id="saisie-${cle}" placeholder="${exemple}" enterkeyhint="done" autocomplete="off">
         <button type="button" class="bouton petit" data-ajout="${cle}" style="flex:none">Ajouter</button></div>`;
+    // plats notés depuis Ma semaine (J'aime / Je n'aime pas) : décocher = oublier la note
+    const platsNotes = (n, nom, titre) => {
+      const ids = Object.entries(pr.notes || {}).filter(([id, v]) => v === n && window.RECETTES?.RECETTES.some((r) => r.id === id)).map(([id]) => id);
+      if (!ids.length) return "";
+      return `<label>${titre}</label><div class="puces">${ids.map((id) =>
+        `<label class="puce"><input type="checkbox" name="${nom}" value="${esc(id)}" checked><span>${esc(window.RECETTES.RECETTES.find((r) => r.id === id).nom)}</span></label>`).join("")}</div>
+        <p class="doux" style="margin:4px 0 0">Décoche un plat pour oublier ta note.</p>`;
+    };
     const coche = (vals, v) => ((vals || []).map(String).includes(String(v)) ? "checked" : "");
     const puces = (nom, options, valeurs, type = "checkbox") => `<div class="puces">${options.map(([v, l]) =>
       `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div>`;
@@ -180,14 +188,16 @@
         <p class="doux" style="margin-top:0">Ce que tu ne peux <b>pas</b> manger. Ces aliments ne seront jamais proposés.</p>
         ${puces("allergies", ALLERGIES, pr.allergies)}` },
       { ico: "thumb-down", titre: "Ce que tu n'aimes pas", html: `
-        <p class="doux" style="margin-top:0">Ces aliments seront évités autant que possible.</p>
+        <p class="doux" style="margin-top:0">Les plats qui en contiennent ne seront plus proposés.</p>
         ${puces("degouts", DEGOUTS, pr.degouts).replace("</div>", libres("degouts_libres", pr.degouts_autres) + "</div>")}
-        <label>Autre chose ?</label>${ajoutLibre("degouts", "ex. : céleri, navets, petits pois")}` },
+        <label>Autre chose ?</label>${ajoutLibre("degouts", "ex. : céleri, navets, petits pois")}
+        ${platsNotes(-1, "plats_non", "Plats que tu n'aimes pas")}` },
       { ico: "star", titre: "Ce que tu aimes", html: `
         <label>Les cuisines que tu aimes</label>${puces("cuisines", CUISINES, pr.cuisines)}
         <label>Des plats ou aliments préférés ?</label>
         <div class="puces" id="puces-aime">${libres("aime_libres", pr.aime_autres)}</div>
         ${ajoutLibre("aime", "ex. : poulet, gratins, pâtes, curry")}
+        ${platsNotes(1, "plats_oui", "Plats que tu as aimés (proposés plus souvent)")}
         <label>Au petit-déjeuner</label>${puces("petit_dej", PETIT_DEJ, pr.petit_dej, "radio")}
         <label>Ton pain préféré</label>${puces("pain_sorte", PAIN_SORTES, pr.pain?.sorte || "", "radio")}
         <label>Plutôt en…</label>${puces("pain_forme", PAIN_FORMES, pr.pain?.forme || "", "radio")}
@@ -287,11 +297,16 @@
         materiel: f.getAll("materiel"),
         personnes: Math.min(10, Math.max(1, Number(f.get("personnes")) || 1)),
         budget: Number(f.get("budget")) > 0 ? Number(f.get("budget")) : null,
+        // notes des plats : un plat décoché ici est oublié, les autres notes restent
+        notes: Object.fromEntries(Object.entries(pr.notes || {}).filter(([id, v]) =>
+          !$$(`[name="${v === 1 ? "plats_oui" : "plats_non"}"]`).some((c) => c.value === id) || f.getAll(v === 1 ? "plats_oui" : "plats_non").includes(id))),
         maj: new Date().toISOString(),
       };
       try {
+        const avant = JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.regime, pr.exclusions, pr.notes]);
         etat.profil = await DB.enregistrerProfil({ pref_repas: d });
-        toast("Préférences enregistrées");
+        const change = prefs() && avant !== JSON.stringify([d.degouts, d.degouts_autres, d.allergies, d.regime, d.exclusions, d.notes]);
+        toast(change ? "Préférences enregistrées. Dans « Ma semaine », touche « Mettre à jour mes menus »." : "Préférences enregistrées", change ? 6000 : 3000);
         location.hash = depuisProfil ? "#profil" : "#menus";
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
@@ -359,19 +374,40 @@
     if (r.niveau > (NIVEAU_MAX[pr.niveau] || 2)) return true;
     return false;
   }
-  // Ce qu'on évite autant que possible : « je n'aime pas »
-  function evite(r, pr, t) {
-    if ((pr.degouts || []).some((d) => t.has(d) || (d === "poisson" && t.has("poisson")))) return true;
-    const mots = norm(pr.degouts_autres).split(/[,;/]+| et /).map((m) => m.trim()).filter((m) => m.length > 2);
-    if (!mots.length) return false;
-    const texte = norm(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" "));
-    return mots.some((m) => texte.includes(m.replace(/s$/, "")));
+  // « Flocons d’avoine » → ["flocon", "avoine"] : sans accents, sans apostrophes (’ de l'iPhone ou '),
+  // sans petits mots, au singulier. Sert à comparer ce que tu écris aux noms des ingrédients.
+  const PETITS_MOTS = new Set(["de", "du", "des", "la", "le", "les", "au", "aux", "en", "et", "avec", "sans", "un", "une"]);
+  const mots = (t) => norm(t).replace(/[^a-z0-9]+/g, " ").split(" ")
+    .filter((w) => w.length > 1 && !PETITS_MOTS.has(w)).map((w) => (w.length > 3 ? w.replace(/[sx]$/, "") : w));
+  // chaque aliment écrit à la main → sa liste de mots
+  const listeMots = (texte) => decouper(texte).map(mots).filter((l) => l.length);
+  // tous les mots de l'aliment se trouvent dans le texte ? (« avoine » trouve « Flocons d'avoine »)
+  const trouve = (l, motsTexte) => l.every((w) => motsTexte.has(w));
+  const motsRecette = (r) => new Set(mots(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" ")));
+  const notes = (pr) => pr?.notes || {};
+  // Ce que tu n'aimes pas (puces, aliments écrits à la main, plats notés « je n'aime pas ») : jamais proposé,
+  // sauf s'il n'existe vraiment aucune autre recette pour ce repas.
+  function evite(r, pr, t = etiquettes(r)) {
+    if (notes(pr)[r.id] === -1) return true;
+    if ((pr.degouts || []).some((d) => t.has(d))) return true;
+    const l = listeMots(pr.degouts_autres);
+    if (!l.length) return false;
+    const m = motsRecette(r);
+    return l.some((x) => trouve(x, m));
+  }
+  // ce qui, dans la recette, déplaît (pour l'expliquer)
+  function pourquoiEvite(r, pr) {
+    if (notes(pr)[r.id] === -1) return "tu as dit ne pas aimer ce plat";
+    const t = etiquettes(r);
+    const d = (pr.degouts || []).filter((x) => t.has(x)).map((x) => libelle(DEGOUTS, x));
+    const m = motsRecette(r);
+    return [...d, ...decouper(pr.degouts_autres).filter((x) => { const l = mots(x); return l.length && trouve(l, m); })].join(", ");
   }
   function aime(r, pr) {
     let s = (pr.cuisines || []).includes(r.cuisine) ? 3 : 0;
-    const mots = norm(pr.aime_autres).split(/[,;/]+| et /).map((m) => m.trim().replace(/s$/, "")).filter((m) => m.length > 2);
-    const texte = norm(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" "));
-    mots.forEach((m) => { if (texte.includes(m)) s += 2; });
+    const m = motsRecette(r);
+    listeMots(pr.aime_autres).forEach((x) => { if (trouve(x, m)) s += 2; });
+    if (notes(pr)[r.id] === 1) s += 8;
     return s;
   }
   // Petit générateur aléatoire reproductible (même graine = même semaine)
@@ -400,8 +436,8 @@
     if ((pr.allergies || []).some((a) => t.has(a))) return false;
     if (pr.regime === "vegan" && t.has("lait")) return false;
     if ((pr.degouts || []).some((d) => t.has(d) || (d === "fromage_fort" && id === "camembert"))) return false;
-    const mots = decouper(pr.degouts_autres).map((m) => norm(m).replace(/s$/, "")).filter((m) => m.length > 2);
-    return !mots.some((m) => norm(nom).includes(m));
+    const m = new Set(mots(nom));
+    return !listeMots(pr.degouts_autres).some((x) => trouve(x, m));
   }
   function choisirDessert(liste, pr, ctx, sauf) {
     const pl = ctx.pl || placard();
@@ -496,7 +532,7 @@
       const t = etiquettes(r);
       if (interdit(r, pr, t)) continue;
       let s = ctx.rnd() * 4 + aime(r, pr);
-      if (evite(r, pr, t)) s -= 50;
+      if (evite(r, pr, t)) s -= 1000;
       if (type === "petit_dej" && pr.petit_dej !== "les_deux" && r.style !== pr.petit_dej) s -= 40;
       if (opts.tempsMax && opts.tempsMax < 60 && r.temps > opts.tempsMax) s -= 30;
       if (opts.gamelle && !r.gamelle) s -= 30;
@@ -632,9 +668,17 @@
             <button class="puce-btn ${m.verrou ? "actif" : ""}" data-verrou="${t}">${I("lock", 16)} ${m.verrou ? "Gardé" : "Garder"}</button>
             ${passe ? `<button class="puce-btn ${m.mange ? "actif" : ""}" data-mange="${t}" ${m.mange ? "disabled" : ""}>${I("check", 16)} ${m.mange ? "Noté" : "Mangé"}</button>` : ""}
           </div>
+          ${boutonsNote(r.id, t)}
         </div>`;
       }).join("");
-      ecran.innerHTML = `${entete}
+      const aRevoir = repasARevoir(plan, pr, auj);
+      const bandeau = aRevoir.length ? `<div class="alerte" id="bandeau-gouts" style="margin-bottom:12px">
+          <b>Tes goûts ont changé.</b> ${aRevoir.length} repas à venir ${aRevoir.length > 1 ? "contiennent" : "contient"} ce que tu n'aimes pas
+          (${esc([...new Set(aRevoir.map((x) => x.pourquoi))].slice(0, 3).join(" ; "))}).
+          <button class="bouton" id="maj-gouts" style="margin-top:8px">${I("refresh", 18)} Mettre à jour mes menus</button>
+          <span class="doux" style="display:block;margin-top:6px;font-size:.84rem">Seuls ces repas sont remplacés, le reste de la semaine ne bouge pas.</span>
+        </div>` : "";
+      ecran.innerHTML = `${entete}${bandeau}
         <div class="jours-semaine">${jours.map((d, i) => `<button data-jour="${d}" class="${d === sem.jour ? "actif" : ""} ${d === auj ? "aujourdhui" : ""}"><span>${JOURS_C[i]}</span><b>${Number(d.slice(8))}</b></button>`).join("")}</div>
         <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
         ${cartes}
@@ -654,6 +698,12 @@
     $$("[data-verrou]").forEach((b) => (b.onclick = async () => { const m = plan.jours[sem.jour][b.dataset.verrou]; m.verrou = !m.verrou; await sauver(); dessinerSemaine(); }));
     $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
     $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
+    $$("[data-note]").forEach((b) => (b.onclick = () => { const [n, t] = b.dataset.note.split(":"); noter(sem.jour, t, Number(n)); }));
+    $("#maj-gouts") && ($("#maj-gouts").onclick = async () => {
+      const n = mettreAJour(sem.plan, prefs(), A().aujourdhui());
+      await sauver(); dessinerSemaine();
+      A().toast(n ? `${n} repas remplacé${n > 1 ? "s" : ""}.` : "Rien à remplacer.");
+    });
     // toucher le fruit ou le laitage : on en propose un autre
     $$("[data-autre]").forEach((b) => (b.onclick = async () => {
       const [cle, t] = b.dataset.autre.split(":"), m = plan.jours[sem.jour][t];
@@ -667,7 +717,70 @@
     }));
   }
 
-  function remplacer(date, type) {
+  // ---------------- J'aime / Je n'aime pas ----------------
+  function boutonsNote(id, t) {
+    const n = notes(prefs())[id] || 0;
+    return `<div class="ligne note-plat" style="margin-top:6px;gap:6px">
+      <button class="puce-btn petit ${n === 1 ? "actif" : ""}" data-note="1:${t}" aria-pressed="${n === 1}">${I("thumb-up", 14)} J'aime</button>
+      <button class="puce-btn petit ${n === -1 ? "actif" : ""}" data-note="-1:${t}" aria-pressed="${n === -1}">${I("thumb-down", 14)} Je n'aime pas</button>
+    </div>`;
+  }
+  // n = 1 (j'aime) ou -1 (je n'aime pas) ; toucher à nouveau le même bouton retire la note
+  async function noter(date, type, n) {
+    const { DB, etat, toast } = A();
+    const pr = prefs(), m = sem.plan.jours[date][type], r = recette(m.r);
+    if (!pr || !r) return;
+    const nn = { ...notes(pr) };
+    const retire = nn[r.id] === n;
+    if (retire) delete nn[r.id]; else nn[r.id] = n;
+    try { etat.profil = await DB.enregistrerProfil({ pref_repas: { ...pr, notes: nn } }); }
+    catch (e) { return toast("Erreur : " + e.message, 5000); }
+    if (retire) toast("Note retirée.");
+    else if (n === 1) toast("Noté : ce plat te sera proposé plus souvent.");
+    else {
+      // pas aimé : on remplace tout de suite ce repas s'il est encore à venir
+      const avenir = !m.mange && !m.verrou && date >= A().aujourdhui();
+      if (avenir) { remplacer(date, type); await sauver(); }
+      const nouv = recette(sem.plan.jours[date][type]?.r);
+      toast(avenir && nouv && nouv.id !== r.id ? `Noté, on ne te le proposera plus. Remplacé par : ${nouv.nom}.` : "Noté : on ne te le proposera plus.", 5000);
+    }
+    sem.detail ? ecranRecette() : dessinerSemaine();
+  }
+  // repas à venir (pas mangés, pas gardés) qui contiennent ce que tu n'aimes pas ou qui ne sont plus permis
+  function repasARevoir(plan, pr, depuis) {
+    const l = [];
+    for (const date of Object.keys(plan?.jours || {}).sort()) {
+      if (date < depuis) continue;
+      for (const t of ORDRE) {
+        const m = plan.jours[date][t], r = m?.r && recette(m.r);
+        if (!r || m.mange || m.verrou || m.dehors) continue;
+        // un déjeuner « reste » suit son dîner : c'est le dîner qu'on remplace
+        if (m.reste && date > depuis) continue;
+        const t2 = etiquettes(r);
+        if (interdit(r, pr, t2)) l.push({ date, type: t, pourquoi: "plus compatible avec ton alimentation" });
+        else if (evite(r, pr, t2)) l.push({ date, type: t, pourquoi: pourquoiEvite(r, pr) });
+      }
+    }
+    return l;
+  }
+  function mettreAJour(plan, pr, depuis) {
+    let n = 0;
+    const sautes = new Set();
+    // on recalcule après chaque remplacement : un dîner changé peut changer le déjeuner du lendemain
+    for (let i = 0; i < 60; i++) {
+      const x = repasARevoir(plan, pr, depuis).find((y) => !sautes.has(y.date + y.type));
+      if (!x) break;
+      const avant = plan.jours[x.date][x.type].r;
+      remplacer(x.date, x.type, true);
+      const apres = plan.jours[x.date][x.type];
+      if (apres.r !== avant) n++;
+      // aucune autre recette possible pour ce repas : on le laisse
+      if (apres.r === avant || !apres.r || evite(recette(apres.r), pr)) sautes.add(x.date + x.type);
+    }
+    return n;
+  }
+
+  function remplacer(date, type, silencieux) {
     const { ajouterJours } = A();
     const pr = prefs(), plan = sem.plan, m = plan.jours[date][type];
     const utilise = {};
@@ -680,14 +793,14 @@
     const lienPossible = type === "diner" && pr.restes && dl && !dl.dehors && !dl.mange && !dl.verrou;
     const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine,
       gamelle: (type === "dejeuner" && !weekend && pr.dejeuner === "gamelle") || (lienPossible && gamelleDemain), reste: lienPossible });
-    if (!r) return A().toast("Pas d'autre recette compatible.");
+    if (!r) return silencieux || A().toast("Pas d'autre recette compatible.");
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
     plan.jours[date][type] = garnir({ r: r.id, f: facteur(r, cible, type), fruit: m.fruit, laitage: m.laitage }, type, pr, ctx);
     if (lienPossible && r.reste && (!gamelleDemain || r.gamelle)) {
       // le nouveau dîner se garde : on en cuisine pour 2, le lendemain midi mange les restes
       plan.jours[date].diner.double = true;
       demain.dejeuner = garnir({ r: r.id, f: 1, reste: true, fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
-      if (!dl.reste || dl.r !== r.id) A().toast("Cuisine-le en double : demain midi, tu manges les restes.");
+      if (!silencieux && (!dl.reste || dl.r !== r.id)) A().toast("Cuisine-le en double : demain midi, tu manges les restes.");
     } else if (type === "diner" && dl?.reste && !dl.mange) {
       // il ne se garde pas : le lendemain midi a une autre recette
       demain.dejeuner = garnir({ ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)), fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
@@ -773,10 +886,13 @@
         ${fCuisine > m.f ? `<p class="doux" style="margin-bottom:0">Mets de côté environ ${Math.round((m.f / fCuisine) * 100)} % pour ce soir, le reste en boîte pour demain midi.</p>` : ""}
       </div>
       ${m.reste ? "" : `<div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol></div>`}
+      <div class="carte"><h3 style="margin-top:0">Ce plat te plaît ?</h3>${boutonsNote(r.id, type).replace('style="margin-top:6px;gap:6px"', 'style="gap:6px"')}
+        <p class="doux" style="margin-bottom:0">Les plats aimés reviennent plus souvent. Ceux que tu n'aimes pas ne sont plus proposés.</p></div>
       ${date <= aujourdhui() ? `<button class="bouton" id="mange" ${m.mange ? "disabled" : ""}>${I("check", 18)} ${m.mange ? "Déjà noté dans le journal" : "J'ai mangé ça (ajouter au journal)"}</button>` : ""}
       <p class="doux" style="margin:8px 4px">Calories calculées avec la table Ciqual de l'Anses, pour des quantités crues.</p>`;
     $("#retour").onclick = () => { sem.detail = null; dessinerSemaine(); window.scrollTo(0, 0); };
     $("#mange") && ($("#mange").onclick = () => noterMange(date, type));
+    A().$$("[data-note]").forEach((b) => (b.onclick = () => noter(date, type, Number(b.dataset.note.split(":")[0]))));
     window.scrollTo(0, 0);
   }
 
