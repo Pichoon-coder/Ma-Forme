@@ -726,7 +726,7 @@
       ${date <= auj ? `<div class="carte">
         <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${p.cle_sante ? `<a class="bouton petit secondaire" style="flex:none" href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
-        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + (activitesRetenuesDu(date).some((x) => x.type === "montre") ? "en plus de la séance et des séances libres" : "non retenue : tes saisies sont plus complètes") : ""}</div></div>
+        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + ((m) => m ? `dont ${m.minutes} min comptées en plus de la séance et des séances libres` : "rien en plus : déjà couvert par tes saisies")(activitesRetenuesDu(date).find((x) => x.type === "montre")) : ""}</div></div>
           <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
         ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>installation.sql</b>.</p>` : `
         <form id="f-libre" style="margin-top:8px">
@@ -1438,7 +1438,7 @@
         <ol class="guide">
           <li>App <b>Raccourcis</b> › <b>+</b> › renomme-le exactement <b>${NOM_RACCOURCI}</b>.</li>
           <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtres <b>Date de début</b> › <b>est aujourd'hui</b> et <b>Source</b> › <b>est</b> › ta montre. Puis <b>Calculer des statistiques</b> › <b>Somme</b>. Refais ces 2 actions avec <b>Source</b> › ton iPhone (Bascule garde le plus grand des deux, pour compter tes pas même sans la montre).</li>
-          <li>Refais la même chose (2 actions) pour <b>Minutes d'exercice</b>, puis pour <b>Énergie active</b>.</li>
+          <li>Pour <b>Minutes d'exercice</b> : <b>une seule</b> recherche, filtres <b>Date de début</b> › <b>est aujourd'hui</b> et <b>Source</b> › <b>est</b> › <b>ta montre</b> (important : sans ce filtre, les marches enregistrées aussi par Strava ou une autre app sont comptées deux fois), puis <b>Calculer des statistiques</b> › <b>Somme</b>. Fais pareil pour <b>Énergie active</b>.</li>
           <li>Ajoute <b>Date actuelle</b>, puis <b>Formater la date</b> › format <b>Personnalisé</b> : <code>yyyy-MM-dd</code>.</li>
           <li>Ajoute <b>Obtenir le contenu de l'URL</b> : colle l'adresse d'envoi, méthode <b>POST</b>, corps <b>JSON</b> avec les champs :
             <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas_montre</code> et <code>pas_iphone</code> = les 2 sommes de pas · <code>minutes</code> et <code>kcal</code> = les sommes des minutes d'exercice et de l'énergie active.</li>
