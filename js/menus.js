@@ -377,13 +377,27 @@
   // « Flocons d’avoine » → ["flocon", "avoine"] : sans accents, sans apostrophes (’ de l'iPhone ou '),
   // sans petits mots, au singulier. Sert à comparer ce que tu écris aux noms des ingrédients.
   const PETITS_MOTS = new Set(["de", "du", "des", "la", "le", "les", "au", "aux", "en", "et", "avec", "sans", "un", "une"]);
-  const mots = (t) => norm(t).replace(/[^a-z0-9]+/g, " ").split(" ")
+  // expressions gardées en un seul mot : « pomme » ne doit pas trouver « pomme de terre », ni « fruit » « fruits de mer »
+  const EXPRESSIONS = [[/pommes? de terre/g, "pdt"], [/fruits? de mer/g, "fruitsdemer"], [/fruits? a coque/g, "fruitsacoque"], [/noix de coco/g, "coco"], [/legumes? secs?/g, "legumineuse"], [/produits? laitiers?/g, "laitage"]];
+  const mots = (t) => EXPRESSIONS.reduce((x, [re, v]) => x.replace(re, v), norm(t).replace(/[^a-z0-9]+/g, " ")).split(" ")
     .filter((w) => w.length > 1 && !PETITS_MOTS.has(w)).map((w) => (w.length > 3 ? w.replace(/[sx]$/, "") : w));
   // chaque aliment écrit à la main → sa liste de mots
   const listeMots = (texte) => decouper(texte).map(mots).filter((l) => l.length);
   // tous les mots de l'aliment se trouvent dans le texte ? (« avoine » trouve « Flocons d'avoine »)
   const trouve = (l, motsTexte) => l.every((w) => motsTexte.has(w));
-  const motsRecette = (r) => new Set(mots(r.nom + " " + Object.keys(r.ing).map((id) => RC().INGREDIENTS[id][0]).join(" ")));
+  // Mots « cachés » d'un ingrédient : sa famille et ce qu'il contient, pour qu'un aliment écrit à la main
+  // soit retrouvé partout (« fromage » → mozzarella, feta… ; « avoine » → muesli ; « poisson » → saumon, thon…)
+  const MOTS_ETIQUETTE = { poisson: "poisson", viande: "viande", volaille: "volaille viande", porc: "porc cochon viande", boeuf: "boeuf viande",
+    fruits_mer: "fruit de mer", crustaces: "crustace fruit de mer", lait: "laitage produit laitier", oeufs: "oeuf", fruits_coque: "fruit a coque",
+    legumineuses: "legumineuse legume sec", gluten: "gluten", soja: "soja", arachides: "arachide cacahuete", sesame: "sesame", fromage_fort: "fromage fort" };
+  const MOTS_INGREDIENT = { muesli: "flocon avoine cereale", petales_mais: "cereale corn flake", galette_riz: "riz", vermicelles_riz: "riz",
+    pesto: "basilic parmesan fromage ail pignon", houmous: "pois chiche sesame", compote: "pomme", gnocchi: "pomme de terre", pdt: "patate",
+    beurre_cacahuete: "arachide", tortilla: "ble", lait_coco: "coco noix de coco", yaourt: "laitage", yaourt_grec: "laitage", fromage_blanc: "laitage",
+    petit_suisse: "laitage", camembert: "fromage", emmental: "fromage", mozzarella: "fromage", feta: "fromage", chevre: "fromage", parmesan: "fromage",
+    raclette: "fromage", ricotta: "fromage", fromage_tartiner: "fromage", creme_legere: "creme laitage", jambon: "charcuterie porc", lardons: "charcuterie porc",
+    saucisse: "saucisse charcuterie porc", poulet_cuisse: "poulet", blanc_dinde: "charcuterie" };
+  const motsIng = (id) => { const x = RC().INGREDIENTS[id]; return mots(x[0] + " " + x[4].split(" ").map((t) => MOTS_ETIQUETTE[t] || "").join(" ") + " " + (MOTS_INGREDIENT[id] || "") + (id.startsWith("pain") ? " pain" : "")); };
+  const motsRecette = (r) => new Set([...mots(r.nom), ...Object.keys(r.ing).flatMap(motsIng)]);
   const notes = (pr) => pr?.notes || {};
   // Ce que tu n'aimes pas (puces, aliments écrits à la main, plats notés « je n'aime pas ») : jamais proposé,
   // sauf s'il n'existe vraiment aucune autre recette pour ce repas.
@@ -436,7 +450,7 @@
     if ((pr.allergies || []).some((a) => t.has(a))) return false;
     if (pr.regime === "vegan" && t.has("lait")) return false;
     if ((pr.degouts || []).some((d) => t.has(d) || (d === "fromage_fort" && id === "camembert"))) return false;
-    const m = new Set(mots(nom));
+    const m = new Set(motsIng(id));
     return !listeMots(pr.degouts_autres).some((x) => trouve(x, m));
   }
   function choisirDessert(liste, pr, ctx, sauf) {
