@@ -92,14 +92,26 @@
     </div>`;
 
   // ---------------- Écran Liste ----------------
-  async function afficher() {
+  // ancre : sélecteur d'un élément à garder au même endroit de l'écran quand on redessine
+  // (ex. le rayon de l'article qu'on vient de cocher), pour ne pas remonter en haut
+  async function afficher(ancre) {
     const { ecran, $, $$, esc, nb, aujourdhui, ajouterJours, dateFr } = A();
+    const redessin = !!ecran.querySelector("[data-liste-courses]");
+    const elAncre = redessin && ancre ? ecran.querySelector(ancre) : null;
+    const retiresOuvert = !!ecran.querySelector("details.retires-liste[open]");
+    const yAvant = window.scrollY, hautAncre = elAncre ? elAncre.getBoundingClientRect().top : null;
+    const garderPlace = () => {
+      if (!redessin) return;
+      const el = ancre ? ecran.querySelector(ancre) : null;
+      window.scrollTo(0, el && hautAncre !== null ? window.scrollY + el.getBoundingClientRect().top - hautAncre : yAvant);
+    };
     const pr = M().aDesPreferences() ? A().etat.profil.pref_repas : null;
     if (!pr) {
       ecran.innerHTML = `${segment("liste")}<div class="carte"><p style="margin-top:0">La liste de courses se fait à partir de tes menus. Commence par le questionnaire de goûts.</p><a class="bouton" href="#menus-questionnaire">Répondre au questionnaire</a></div>`;
       return;
     }
-    ecran.innerHTML = `${segment("liste")}<p class="doux" style="margin:20px 4px">Chargement…</p>`;
+    // redessin (article coché, retiré…) : on garde l'écran affiché pendant le calcul
+    if (!redessin) ecran.innerHTML = `${segment("liste")}<p class="doux" style="margin:20px 4px">Chargement…</p>`;
     await M().chargerCiqual();
     await chargerPlan();
     const auj = aujourdhui(), plan = vue.plan;
@@ -137,10 +149,10 @@
       </label>`;
     const rayons = RAYONS.map(([id, nom]) => {
       const l = aAcheterL.filter((x) => x.rayon === id).sort((a, b) => (coches.has(a.id) - coches.has(b.id)) || a.nom.localeCompare(b.nom));
-      return l.length ? `<div class="carte rayon"><h3>${nom}</h3>${l.map(ligne).join("")}</div>` : "";
+      return l.length ? `<div class="carte rayon" data-rayon-liste="${id}"><h3>${nom}</h3>${l.map(ligne).join("")}</div>` : "";
     }).join("");
 
-    ecran.innerHTML = `${segment("liste")}${choixSemaine}
+    ecran.innerHTML = `${segment("liste")}<div data-liste-courses hidden></div>${choixSemaine}
       <div class="carte">
         <div class="ligne-sb"><span>${vue.decal === 0 ? `Du ${dateFr(depuis, { weekday: "long", day: "numeric" })} à dimanche` : `Semaine du ${dateFr(vue.lundi, { day: "numeric", month: "long" })}`} · ${pr.personnes} pers.</span><b>${euros(total)}</b></div>
         ${budget ? `<div class="barre-budget ${depasse ? "depasse" : ""}"><div style="width:${pc}%"></div></div>
@@ -151,7 +163,7 @@
       ${depasse ? `<div class="alerte">Les plus chers : ${chers.map((x) => `<b>${esc(x.nom.toLowerCase())}</b> (${euros(x.prix)})`).join(", ")}.
         <button class="bouton petit" id="moins-cher" style="margin-top:8px;display:block">Proposer des repas moins chers</button></div>` : ""}
       ${aAcheterL.length ? rayons : `<div class="carte"><p style="margin:0">Tout est déjà au placard ou mangé. Rien à acheter !</p></div>`}
-      ${retiresL.length ? `<details class="carte"><summary><b>Retirés de la liste (${retiresL.length})</b> <span class="doux">pour cette semaine</span></summary>
+      ${retiresL.length ? `<details class="carte retires-liste" ${retiresOuvert ? "open" : ""}><summary><b>Retirés de la liste (${retiresL.length})</b> <span class="doux">pour cette semaine</span></summary>
         ${retiresL.map((x) => `<div class="ligne-sb" style="margin:6px 0;align-items:center"><span>${esc(x.nom)} <span class="doux">${aAcheter(x)}</span></span><button class="puce-btn petit" data-remettre="${x.id}">Remettre</button></div>`).join("")}</details>` : ""}
       ${maison.length ? `<details class="carte"><summary><b>Déjà à la maison (${maison.length})</b> <span class="doux">selon ton placard</span></summary>
         ${maison.map((x) => `<div class="ligne-sb" style="margin:6px 0"><span>${esc(x.nom)}</span><span class="doux">${aAcheter(x)}</span></div>`).join("")}</details>` : ""}
@@ -161,6 +173,7 @@
       </div>
       ${T().bouton("Importer le ticket de caisse", "bouton secondaire")}
       <p class="doux" style="margin:8px 4px 12px">Prix estimés avec des prix moyens de supermarché, pour les quantités utilisées dans les recettes (les emballages font souvent un peu plus). Les ingrédients des repas déjà notés comme mangés ne sont pas comptés.</p>`;
+    garderPlace();
 
     brancherSemaine();
     T().brancher("#courses");
@@ -168,20 +181,20 @@
       const s = new Set(vue.plan.coches || []);
       c.checked ? s.add(c.dataset.art) : s.delete(c.dataset.art);
       vue.plan.coches = [...s];
-      await sauverPlan(); afficher();
+      await sauverPlan(); afficher(`[data-rayon-liste="${c.closest("[data-rayon-liste]").dataset.rayonListe}"]`);
     }));
     // la croix : l'article sort de la liste (pour cette semaine), on peut le remettre plus bas
     $$("[data-retirer]").forEach((b) => (b.onclick = async (e) => {
       e.preventDefault(); e.stopPropagation();
-      const id = b.dataset.retirer, nom = RC().INGREDIENTS[id][0];
+      const id = b.dataset.retirer, nom = RC().INGREDIENTS[id][0], rayon = b.closest("[data-rayon-liste]").dataset.rayonListe;
       vue.plan.retires = [...new Set([...(vue.plan.retires || []), id])];
       vue.plan.coches = (vue.plan.coches || []).filter((x) => x !== id);
-      await sauverPlan(); afficher();
+      await sauverPlan(); afficher(`[data-rayon-liste="${rayon}"]`);
       A().toast(`${nom} retiré de la liste`);
     }));
     $$("[data-remettre]").forEach((b) => (b.onclick = async () => {
       vue.plan.retires = (vue.plan.retires || []).filter((x) => x !== b.dataset.remettre);
-      await sauverPlan(); afficher();
+      await sauverPlan(); afficher("details.retires-liste");
     }));
     $("#partager").onclick = async () => {
       const txt = "Courses Bascule\n" + RAYONS.map(([id, nom]) => {
