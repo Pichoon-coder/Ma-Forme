@@ -424,8 +424,7 @@
   function chargerScript(src) {
     return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("Impossible de charger le lecteur de code-barres (réseau ?)")); document.head.appendChild(s); });
   }
-  async function lancerScan(surCode) {
-    const zone = A().$("#zone-scan");
+  async function lancerScan(surCode, zone = A().$("#zone-scan")) {
     if (!navigator.mediaDevices?.getUserMedia) return A().toast("Appareil photo indisponible sur ce navigateur.");
     zone.innerHTML = `<div class="scan"><video id="video-scan" playsinline muted></video><div class="scan-cadre"></div>
       <button class="bouton petit secondaire" id="stop-scan" style="margin-top:8px">Annuler</button>
@@ -481,5 +480,5 @@
     }
   }
 
-  window.EcranRepas = { afficher, carteAccueil, donneesJour, ciqual, chercherCiqual, depuisOFF };
+  window.EcranRepas = { lancerScan, arreterScan, afficher, carteAccueil, donneesJour, ciqual, chercherCiqual, depuisOFF };
 })();

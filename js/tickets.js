@@ -63,7 +63,7 @@
     petit_suisse: "petit suisse|ptit suisse", camembert: "camembert|camembt", fruits_rouges: "fruit rouge|framboise|myrtille",
   };
   // produits qui contiennent un mot connu mais ne sont pas des ingrédients des recettes
-  const PAS_PLACARD = /\b(pain (au )?choc|pain raisin|chocolatine|croissant|brioche|chips|biscuit|gateau|cookie|bonbon|glace|soda|biere|vins?\b|jus\b|sirop|pate pur|pate campagne|pate foie|rillette|terrine|lessive|shampo|savon|dentifrice|papier|sacs?\b)/;
+  const PAS_PLACARD = /\b(pates? a tartiner|nutella|pain (au )?choc|pain raisin|chocolatine|croissant|brioche|chips|biscuit|gateau|cookie|bonbon|glace|soda|biere|vins?\b|jus\b|sirop|pate pur|pate campagne|pate foie|rillette|terrine|lessive|shampo|savon|dentifrice|papier|sacs?\b)/;
   const VIDES = new Set("de du des la le les au aux et en a l d u x kg g gr cl ml lt bio uht pcs lot".split(" "));
   const normaliser = (s) => s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD")
     .replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, " ").trim();
@@ -306,7 +306,7 @@
     const messages = [];
     if (ids.length) {
       try {
-        etat.profil = await DB.enregistrerProfil({ placard: [...new Set([...M().placard(), ...ids])] });
+        etat.profil = await DB.enregistrerProfil({ placard: M().placardAEnregistrer([...M().placard(), ...ids]) });
         messages.push(`${ids.length} produit${ids.length > 1 ? "s" : ""} ajouté${ids.length > 1 ? "s" : ""} au placard`);
       } catch (e) { toast(/placard/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer ton placard." : "Erreur : " + e.message, 6000); $("#t-valider").disabled = false; return; }
     }

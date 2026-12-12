@@ -541,9 +541,24 @@
   // ---------------- Placard et budget ----------------
   // Basiques supposés à la maison tant que le placard n'a jamais été rempli
   const BASIQUES = ["huile_olive", "huile_colza", "vinaigre", "moutarde", "bouillon", "curry", "paprika", "cumin", "sucre", "farine"];
+  // profils.placard = liste des produits cochés (texte), suivie au besoin d'un objet
+  // { qte: { produit: { q, u } }, codes: { codeBarres: produit } } : quantités
+  // indiquées (u = "g", "ml" ou "pc" pour des pièces) et codes-barres déjà scannés
   function placard() {
     const l = A().etat.profil?.placard;
-    return new Set(Array.isArray(l) ? l : BASIQUES);
+    return new Set(Array.isArray(l) ? l.filter((x) => typeof x === "string") : BASIQUES);
+  }
+  function placardInfos() {
+    const l = A().etat.profil?.placard;
+    const o = Array.isArray(l) ? l.find((x) => x && typeof x === "object") : null;
+    return { qte: { ...(o?.qte || {}) }, codes: { ...(o?.codes || {}) } };
+  }
+  // ce qu'on enregistre : la liste + les quantités des produits encore présents
+  function placardAEnregistrer(liste, infos = placardInfos()) {
+    const l = [...new Set(liste)], garde = new Set(l), qte = {};
+    for (const [k, v] of Object.entries(infos.qte || {})) if (garde.has(k) && v && v.q > 0) qte[k] = v;
+    const codes = infos.codes || {};
+    return Object.keys(qte).length || Object.keys(codes).length ? [...l, { qte, codes }] : l;
   }
   // Prix estimé d'une portion (facteur f), sans ce qui est déjà au placard
   function cout(r, f = 1, pl = placard()) {
@@ -1022,5 +1037,5 @@
     if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
   }
 
-  window.EcranMenus = { contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  window.EcranMenus = { placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();

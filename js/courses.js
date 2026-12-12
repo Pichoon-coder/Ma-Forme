@@ -11,6 +11,7 @@
   const M = () => window.EcranMenus;
   const RC = () => window.RECETTES;
   const T = () => window.EcranTickets;
+  const S = () => window.EcranScanPlacard;
   const RAYONS = [
     ["fruits_legumes", "Fruits et légumes", "apple"],
     ["boulangerie", "Boulangerie", "bread"],
@@ -49,13 +50,42 @@
         }
       }
     }
-    return Object.entries(total).map(([id, g]) => {
-      const [nom, , rayon, prix, , unite] = RC().INGREDIENTS[id];
-      // conditionnement vendu (boîte, paquet…) : prix de ce qu'on achète vraiment
-      const c = window.CONDITIONNEMENTS?.acheter(id, g) || null;
-      return { id, nom, rayon, g, prix: c ? c.prix : (g / 1000) * prix, unite: unite || "", c, recettes: [...recettes[id]] };
-    });
+    return Object.entries(total).map(([id, g]) => article(id, g, [...recettes[id]]));
   }
+  function article(id, g, recettes) {
+    const [nom, , rayon, prix, , unite] = RC().INGREDIENTS[id];
+    // conditionnement vendu (boîte, paquet…) : prix de ce qu'on achète vraiment
+    const c = window.CONDITIONNEMENTS?.acheter(id, g) || null;
+    return { id, nom, rayon, g, prix: c ? c.prix : (g / 1000) * prix, unite: unite || "", c, recettes };
+  }
+
+  // ---------------- Quantités du placard ----------------
+  // { q, u } avec u = "g", "ml" ou "pc" (pièces)
+  // poids d'une pièce d'un ingrédient (œuf, yaourt, pomme…), ou null
+  function poidsPiece(id) {
+    const unite = RC().INGREDIENTS[id]?.[5] || "";
+    if (unite.startsWith("piece:")) return Number(unite.slice(6));
+    const f = window.CONDITIONNEMENTS?.formats(id)?.[0];
+    return f ? f.q : null;
+  }
+  // quantité en grammes (ou ml), pour comparer aux besoins des menus ; null si inconnue
+  function enBase(v, id) {
+    if (!v || !(v.q > 0)) return null;
+    if (v.u !== "pc") return v.q;
+    const p = id && RC().INGREDIENTS[id] ? poidsPiece(id) : null;
+    return p ? v.q * p : null;
+  }
+  const nbFr = (x) => (Math.round(x * 100) / 100).toLocaleString("fr-FR");
+  function texteQte(v, id) {
+    if (!v || !(v.q > 0)) return "";
+    if (v.u === "pc") {
+      if (id === "oeufs") return nbFr(v.q) + (v.q > 1 ? " œufs" : " œuf");
+      return nbFr(v.q) + (v.q > 1 ? " pièces" : " pièce");
+    }
+    if (v.q >= 1000) return nbFr(v.q / 1000) + (v.u === "ml" ? " L" : " kg");
+    return nbFr(v.q) + (v.u === "ml" ? " ml" : " g");
+  }
+  const qteDe = (id) => M().placardInfos().qte[id] || null;
   // Quantité à acheter : en emballages vendus (« 2 boîtes de 400 g »), sinon au poids arrondi
   function aAcheter(x) {
     if (x.c) return x.c.texte;
@@ -92,9 +122,9 @@
   async function sauverPlan() {
     try { await A().DB.enregistrerMenu(vue.lundi, vue.plan); } catch (e) { A().toast("Erreur : " + e.message, 5000); }
   }
-  async function sauverPlacard(liste) {
+  async function sauverPlacard(liste, infos) {
     const { DB, etat, toast } = A();
-    try { etat.profil = await DB.enregistrerProfil({ placard: liste }); }
+    try { etat.profil = await DB.enregistrerProfil({ placard: M().placardAEnregistrer(liste, infos) }); }
     catch (e) { toast(/placard/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer ton placard." : "Erreur : " + e.message, 6000); }
   }
 
@@ -140,9 +170,18 @@
       return;
     }
     const pl = M().placard(), coches = new Set(plan.coches || []), retires = new Set(plan.retires || []);
-    const tout = besoins(plan, depuis, pr.personnes || 1);
-    const aAcheterL = tout.filter((x) => !pl.has(x.id) && !retires.has(x.id)), maison = tout.filter((x) => pl.has(x.id));
-    const retiresL = tout.filter((x) => !pl.has(x.id) && retires.has(x.id));
+    // au placard avec une quantité : on n'achète que ce qui manque
+    const infos = M().placardInfos();
+    const tout = besoins(plan, depuis, pr.personnes || 1).map((x) => {
+      if (!pl.has(x.id)) return x;
+      const dispo = enBase(infos.qte[x.id], x.id);
+      x.aDeja = texteQte(infos.qte[x.id], x.id);
+      if (dispo === null || dispo >= x.g * 0.97) return x;
+      return { ...article(x.id, x.g - dispo, x.recettes), aDeja: x.aDeja, manque: true };
+    });
+    const auPlacard = (x) => pl.has(x.id) && !x.manque;
+    const aAcheterL = tout.filter((x) => !auPlacard(x) && !retires.has(x.id)), maison = tout.filter(auPlacard);
+    const retiresL = tout.filter((x) => !auPlacard(x) && retires.has(x.id));
     const total = aAcheterL.reduce((s, x) => s + x.prix, 0);
     const reste = aAcheterL.filter((x) => !coches.has(x.id)).reduce((s, x) => s + x.prix, 0);
     // part du total qui reste en réserve : le bout d'emballage d'épicerie / surgelés non utilisé cette semaine
@@ -157,7 +196,7 @@
 
     const ligne = (x) => `<label class="article ${coches.has(x.id) ? "coche" : ""}">
         <input type="checkbox" data-art="${x.id}" ${coches.has(x.id) ? "checked" : ""}>
-        <span class="article-nom">${esc(x.nom)}<span class="doux">${esc(x.recettes.slice(0, 2).join(", "))}${x.recettes.length > 2 ? ` +${x.recettes.length - 2}` : ""}</span>${resteTxt(x) ? `<span class="doux article-reste">${resteTxt(x)}</span>` : ""}</span>
+        <span class="article-nom">${esc(x.nom)}<span class="doux">${esc(x.recettes.slice(0, 2).join(", "))}${x.recettes.length > 2 ? ` +${x.recettes.length - 2}` : ""}</span>${x.manque ? `<span class="doux article-reste">tu en as déjà ${esc(x.aDeja)} au placard</span>` : ""}${resteTxt(x) ? `<span class="doux article-reste">${resteTxt(x)}</span>` : ""}</span>
         <span class="article-qte"><b>${aAcheter(x)}</b><span class="doux">≈ ${euros(x.prix)}</span></span>
         <button type="button" class="article-suppr" data-retirer="${x.id}" aria-label="Retirer ${esc(x.nom)} de la liste">${I("x", 18)}</button>
       </label>`;
@@ -181,7 +220,7 @@
       ${retiresL.length ? `<details class="carte retires-liste" ${retiresOuvert ? "open" : ""}><summary><b>Retirés de la liste (${retiresL.length})</b> <span class="doux">pour cette semaine</span></summary>
         ${retiresL.map((x) => `<div class="ligne-sb" style="margin:6px 0;align-items:center"><span>${esc(x.nom)} <span class="doux">${aAcheter(x)}</span></span><button class="puce-btn petit" data-remettre="${x.id}">Remettre</button></div>`).join("")}</details>` : ""}
       ${maison.length ? `<details class="carte"><summary><b>Déjà à la maison (${maison.length})</b> <span class="doux">selon ton placard</span></summary>
-        ${maison.map((x) => `<div class="ligne-sb" style="margin:6px 0"><span>${esc(x.nom)}</span><span class="doux">${aAcheter(x)}</span></div>`).join("")}</details>` : ""}
+        ${maison.map((x) => `<div class="ligne-sb" style="margin:6px 0"><span>${esc(x.nom)}${x.aDeja ? ` <span class="doux">(tu en as ${esc(x.aDeja)})</span>` : ""}</span><span class="doux">${aAcheter(x)}</span></div>`).join("")}</details>` : ""}
       <div class="ligne" style="gap:8px">
         <button class="bouton secondaire" id="partager">${I("share", 18)} Envoyer la liste</button>
         ${coches.size ? `<button class="bouton" id="fini">${I("check", 18)} Courses finies</button>` : ""}
@@ -224,7 +263,17 @@
     $("#fini") && ($("#fini").onclick = async () => {
       // ce qui se garde (épicerie, surgelés) passe au placard
       const garde = aAcheterL.filter((x) => coches.has(x.id) && SE_GARDE.includes(x.rayon)).map((x) => x.id);
-      if (placardDispo() && garde.length) await sauverPlacard([...new Set([...M().placard(), ...garde])]);
+      // produits dont tu as noté la quantité : on y ajoute ce que tu viens d'acheter
+      const infosF = M().placardInfos();
+      let maj = false;
+      aAcheterL.filter((x) => coches.has(x.id) && infosF.qte[x.id] && M().placard().has(x.id)).forEach((x) => {
+        const v = infosF.qte[x.id], achete = x.c ? x.c.n * x.c.q : x.g;
+        const avant = enBase(v, x.id);
+        if (avant === null) return;
+        infosF.qte[x.id] = v.u === "pc" ? { q: v.q + Math.round(achete / poidsPiece(x.id)), u: "pc" } : { q: Math.round(avant + achete), u: v.u };
+        maj = true;
+      });
+      if (placardDispo() && (garde.length || maj)) await sauverPlacard([...M().placard(), ...garde], infosF);
       vue.plan.coches = []; await sauverPlan();
       A().toast(garde.length ? `${garde.length} produit${garde.length > 1 ? "s" : ""} d'épicerie / surgelés ajouté${garde.length > 1 ? "s" : ""} au placard` : "Liste remise à zéro");
       afficher();
@@ -247,13 +296,14 @@
       ecran.innerHTML = `${segment("placard")}<div class="alerte">Le placard demande la mise à jour SQL : relance <b>installation.sql</b> dans Supabase, puis recharge l'appli.</div>`;
       return;
     }
-    const pl = M().placard();
+    const pl = M().placard(), infos = M().placardInfos();
     const ing = Object.entries(RC().INGREDIENTS);
+    const qteTxt = (k) => infos.qte[k] ? `<small class="puce-qte" data-qte-de="${esc(k)}"> · ${esc(texteQte(infos.qte[k], k))}</small>` : `<small class="puce-qte" data-qte-de="${esc(k)}"></small>`;
     // produits ajoutés à la main (absents du livre de recettes) : « libre:rayon:Nom »
     // (les anciens « libre:Nom » vont dans « Mes autres produits »)
     const CATS = [...RAYONS, ["autres", "Mes autres produits"]];
     const libres = [...pl].filter((k) => k.startsWith(LIBRE)).map(lireLibre);
-    const puceLibre = (x) => `<label class="puce puce-libre"><input type="checkbox" data-pl="${esc(x.k)}" checked><span>${esc(x.nom)}<button type="button" class="puce-x" data-suppr aria-label="Supprimer ${esc(x.nom)}">${I("x", 14)}</button></span></label>`;
+    const puceLibre = (x) => `<label class="puce puce-libre"><input type="checkbox" data-pl="${esc(x.k)}" data-nom="${esc(x.nom)}" checked><span>${esc(x.nom)}${qteTxt(x.k)}<button type="button" class="puce-x" data-suppr aria-label="Supprimer ${esc(x.nom)}">${I("x", 14)}</button></span></label>`;
     const ajoutLigne = (id) => `<label>Autre chose ?</label>
         <div class="ligne" style="gap:8px;align-items:center">
           <input data-saisie="${id}" placeholder="${id === "autres" ? "ex. : chips, café, sirop" : "ajouter un produit"}" autocomplete="off" enterkeyhint="done">
@@ -261,13 +311,19 @@
         </div>`;
     ecran.innerHTML = `${segment("placard")}
       <div class="carte">
-        <p style="margin-top:0">Coche ce que tu as à la maison. Ce ne sera pas dans la liste de courses, et les menus utiliseront ces produits en priorité.</p>
+        <p style="margin-top:0">Coche ce que tu as à la maison, ou scanne-le avec sa quantité. Ce ne sera pas dans la liste de courses (avec une quantité : seulement ce qui manque), et les menus utiliseront ces produits en priorité.</p>
         <p class="doux" style="margin-bottom:0"><b>${pl.size}</b> produit${pl.size > 1 ? "s" : ""} coché${pl.size > 1 ? "s" : ""}. Les achats d'épicerie et de surgelés s'ajoutent tout seuls quand tu termines tes courses.</p>
       </div>
       <div class="carte">
-        <p style="margin-top:0"><b>De retour des courses ?</b> Importe ton ticket (PDF de l'appli du magasin, ou photo du ticket papier) : l'appli coche ce que tu as acheté et note la dépense.</p>
-        ${T().bouton()}
+        <p style="margin-top:0"><b>Ranger tes produits :</b> scanne le code-barres de chaque produit et indique combien tu en as (poids, volume ou nombre).</p>
+        ${S().bouton()}
+        <p style="margin:14px 0 0"><b>De retour des courses ?</b> Importe ton ticket (PDF de l'appli du magasin, ou photo du ticket papier) : l'appli coche ce que tu as acheté et note la dépense.</p>
+        ${T().bouton("Importer un ticket de caisse", "bouton secondaire")}
       </div>
+      <details class="carte" id="pl-quantites"><summary><b>Combien j'en ai ?</b> <span class="doux" id="pl-nb-qte"></span></summary>
+        <p class="doux" style="margin:8px 0 4px">Facultatif. Sans quantité, un produit coché compte comme « j'en ai assez ». Avec une quantité, la liste de courses ajoute seulement ce qui manque.</p>
+        <div id="pl-qte-liste"></div>
+      </details>
       <div id="derniers-tickets"></div>
       <div class="carte">
         <label style="margin-top:0">Chercher un produit</label>
@@ -278,7 +334,7 @@
         const l = ing.filter(([, v]) => v[2] === id).sort((a, b) => a[1][0].localeCompare(b[1][0]));
         const lib = libres.filter((x) => x.rayon === id);
         return `<div class="carte" data-rayon="${id}"><h3 style="margin-top:0">${nom}</h3>
-          <div class="puces">${l.map(([k, v]) => `<label class="puce"><input type="checkbox" data-pl="${k}" ${pl.has(k) ? "checked" : ""}><span>${esc(v[0])}</span></label>`).join("")}${lib.map(puceLibre).join("")}</div>
+          <div class="puces">${l.map(([k, v]) => `<label class="puce"><input type="checkbox" data-pl="${k}" data-nom="${esc(v[0])}" ${pl.has(k) ? "checked" : ""}><span>${esc(v[0])}${qteTxt(k)}</span></label>`).join("")}${lib.map(puceLibre).join("")}</div>
           ${id === "autres" && !lib.length ? `<p class="doux" style="margin:0">Ce qui ne rentre dans aucune catégorie.</p>` : ""}
           ${ajoutLigne(id)}</div>`;
       }).join("")}
@@ -287,13 +343,57 @@
     let minuterie = null;
     const enregistrer = () => {
       clearTimeout(minuterie);
-      minuterie = setTimeout(() => sauverPlacard($$("[data-pl]").filter((c) => c.checked).map((c) => c.dataset.pl)), 600);
+      majQuantites();
+      // la liste est lue tout de suite : si on change d'écran entre-temps, les puces ont disparu
+      const liste = $$("[data-pl]").filter((c) => c.checked).map((c) => c.dataset.pl);
+      minuterie = setTimeout(() => sauverPlacard(liste, infos), 600);
     };
+    // « Combien j'en ai ? » : une ligne par produit coché
+    const UNITES_Q = (k, v) => {
+      const pc = v ? v.u === "pc" : (RC().INGREDIENTS[k]?.[5] || "").startsWith("piece:");
+      const ml = v ? v.u === "ml" : RC().INGREDIENTS[k]?.[5] === "ml";
+      return pc ? [["pc", "pièce(s)"], [ml ? "ml" : "g", ml ? "ml" : "g"]] : ml ? [["ml", "ml"], ["L", "L"], ["pc", "pièce(s)"]] : [["g", "g"], ["kg", "kg"], ["pc", "pièce(s)"]];
+    };
+    function majQuantites() {
+      const coches = $$("[data-pl]").filter((c) => c.checked);
+      const zone = A().$("#pl-qte-liste");
+      const n = coches.filter((c) => infos.qte[c.dataset.pl]).length;
+      A().$("#pl-nb-qte").textContent = n ? `${n} produit${n > 1 ? "s" : ""} avec quantité` : "";
+      $$("[data-qte-de]").forEach((el) => {
+        const k = el.dataset.qteDe, v = infos.qte[k], c = el.closest(".puce").querySelector("[data-pl]");
+        el.textContent = v && c.checked ? " · " + texteQte(v, k) : "";
+      });
+      if (!A().$("#pl-quantites").open) return;
+      zone.innerHTML = coches.length ? coches.map((c) => {
+        const k = c.dataset.pl, v = infos.qte[k], gros = v && v.u !== "pc" && v.q >= 1000;
+        const unites = UNITES_Q(k, v), uSel = !v ? unites[0][0] : gros ? (v.u === "ml" ? "L" : "kg") : v.u;
+        return `<div class="ligne-sb pl-qte" style="margin:6px 0;align-items:center" data-k="${esc(k)}"><span>${esc(c.dataset.nom || k)}</span>
+          <span class="ligne" style="gap:6px;flex:none"><input type="number" inputmode="decimal" min="0" step="any" value="${v ? (gros ? v.q / 1000 : v.q) : ""}" placeholder="—" style="width:5.5em;margin:0" aria-label="Quantité de ${esc(c.dataset.nom || k)}">
+          <select style="width:auto;margin:0" aria-label="Unité">${unites.map(([u, t]) => `<option value="${u}" ${u === uSel ? "selected" : ""}>${t}</option>`).join("")}</select></span></div>`;
+      }).join("") : `<p class="doux" style="margin:0">Coche d'abord des produits plus bas.</p>`;
+      $$(".pl-qte").forEach((l) => {
+        const champ = l.querySelector("input"), unite = l.querySelector("select");
+        champ.onchange = unite.onchange = () => {
+          const q = Number(String(champ.value).replace(",", ".")), u = unite.value;
+          if (q > 0) infos.qte[l.dataset.k] = { q: u === "kg" || u === "L" ? q * 1000 : q, u: u === "kg" ? "g" : u === "L" ? "ml" : u };
+          else delete infos.qte[l.dataset.k];
+          clearTimeout(minuterie);
+          const el = A().$(`[data-qte-de="${CSS.escape(l.dataset.k)}"]`);
+          if (el) el.textContent = infos.qte[l.dataset.k] ? " · " + texteQte(infos.qte[l.dataset.k], l.dataset.k) : "";
+          const nn = $$("[data-pl]").filter((c) => c.checked && infos.qte[c.dataset.pl]).length;
+          A().$("#pl-nb-qte").textContent = nn ? `${nn} produit${nn > 1 ? "s" : ""} avec quantité` : "";
+          const liste = $$("[data-pl]").filter((c) => c.checked).map((c) => c.dataset.pl);
+          if (!liste.length && !A().$("[data-pl]")) return; // écran déjà quitté
+          minuterie = setTimeout(() => sauverPlacard(liste, infos), 400);
+        };
+      });
+    }
+    A().$("#pl-quantites").ontoggle = majQuantites;
     const brancherLibre = (puce) => {
       puce.querySelector("input").onchange = enregistrer;
       puce.querySelector("[data-suppr]").onclick = (e) => {
         e.preventDefault(); e.stopPropagation();
-        const nom = puce.textContent.trim();
+        const nom = puce.querySelector("input").dataset.nom || puce.textContent.trim();
         puce.remove(); enregistrer();
         A().toast(`${nom} supprimé du placard`);
       };
@@ -305,7 +405,7 @@
     const saisie = A().$("#pl-saisie");
     const filtrer = () => {
       const q = normer(saisie.value);
-      $$("[data-pl]").forEach((c) => (c.closest(".puce").hidden = !!q && !normer(c.closest(".puce").textContent).includes(q)));
+      $$("[data-pl]").forEach((c) => (c.closest(".puce").hidden = !!q && !normer(c.dataset.nom).includes(q)));
       $$("[data-rayon]").forEach((carte) => (carte.hidden = !!q && !carte.querySelector(".puce:not([hidden])")));
       A().$("#pl-rien").hidden = !q || !!A().$(".puce:not([hidden]) [data-pl]");
       if (q && A().$("#pl-rien").hidden === false) A().$("[data-rayon='autres']").hidden = false;
@@ -320,8 +420,8 @@
       noms.forEach((nom) => {
         const q = normer(nom), q1 = q.replace(/s$/, "");
         // déjà dans le placard (proposé ou ajouté) : on le coche
-        const c = $$("[data-pl]").find((x) => { const t = normer(x.closest(".puce").textContent); return t === q || t.replace(/s$/, "") === q1 || t.split(" (")[0].replace(/s$/, "") === q1; });
-        if (c) { c.checked = true; msgs.push(c.closest(".puce").textContent.trim() + " coché"); return; }
+        const c = $$("[data-pl]").find((x) => { const t = normer(x.dataset.nom); return t === q || t.replace(/s$/, "") === q1 || t.split(" (")[0].replace(/s$/, "") === q1; });
+        if (c) { c.checked = true; msgs.push(c.dataset.nom + " coché"); return; }
         const zone = A().$(`[data-rayon="${rayon}"] .puces`);
         zone.insertAdjacentHTML("beforeend", puceLibre({ k: LIBRE + rayon + ":" + nom.charAt(0).toUpperCase() + nom.slice(1), nom: nom.charAt(0).toUpperCase() + nom.slice(1) }));
         brancherLibre(zone.lastElementChild);
@@ -333,8 +433,10 @@
     $$("[data-ajout]").forEach((b) => (b.onclick = () => ajouter(b.dataset.ajout)));
     $$("[data-saisie]").forEach((ch) => (ch.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(ch.dataset.saisie); } }));
     T().brancher("#placard");
+    S().brancher();
+    majQuantites();
     T().derniers(A().$("#derniers-tickets"));
   }
 
-  window.EcranCourses = { afficher, placard, besoins };
+  window.EcranCourses = { afficher, placard, besoins, sauverPlacard, enBase, texteQte, poidsPiece, RAYONS, LIBRE, lireLibre };
 })();
