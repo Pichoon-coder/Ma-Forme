@@ -17,6 +17,8 @@
 <body>
   <header class="entete">
     <div class="entete-ligne">
+      <!-- Flèche retour : visible seulement quand la page a une page « parente » dans l'onglet -->
+      <button type="button" id="bouton-retour" class="bouton-retour" aria-label="Retour" hidden><span data-ico="chevron-left"></span></button>
       <div class="entete-titre">
         <div id="sur-titre" class="sur-titre"></div>
         <h1 id="titre-appli">Bascule</h1>
@@ -45,6 +47,7 @@
     <div class="feuille" role="dialog" aria-modal="true" aria-label="Ajouter"></div>
   </div>
 
+  <div id="indic-retour" class="indic-retour" aria-hidden="true"><span data-ico="chevron-left"></span></div>
   <div id="mini-chrono" class="mini-chrono" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
