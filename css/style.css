@@ -382,7 +382,8 @@ pre.code { background: var(--fond); border: 1px solid var(--bord); border-radius
 .article input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--principal); }
 .article-nom { flex: 1; display: flex; flex-direction: column; }
 .article-nom .doux, .article-qte .doux { font-size: .78rem; }
-.article-qte { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.article-qte { display: flex; flex-direction: column; align-items: flex-end; flex: none; max-width: 46%; text-align: right; }
+.article-nom .article-reste { color: var(--principal); }
 .article.coche .article-nom, .article.coche .article-qte b { text-decoration: line-through; opacity: .55; }
 .barre-budget { height: 10px; background: var(--bord); border-radius: 99px; overflow: hidden; margin: 10px 0 4px; }
 .barre-budget > div { height: 100%; background: #16a34a; border-radius: 99px; }

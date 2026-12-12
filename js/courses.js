@@ -50,22 +50,34 @@
       }
     }
     return Object.entries(total).map(([id, g]) => {
-      const [nom, , rayon, prix, , unite, achat] = RC().INGREDIENTS[id];
-      return { id, nom, rayon, g, prix: (g / 1000) * prix, unite: unite || "", achat: achat || "", recettes: [...recettes[id]] };
+      const [nom, , rayon, prix, , unite] = RC().INGREDIENTS[id];
+      // conditionnement vendu (boîte, paquet…) : prix de ce qu'on achète vraiment
+      const c = window.CONDITIONNEMENTS?.acheter(id, g) || null;
+      return { id, nom, rayon, g, prix: c ? c.prix : (g / 1000) * prix, unite: unite || "", c, recettes: [...recettes[id]] };
     });
   }
-  // Quantité à acheter, arrondie vers le haut
+  // Quantité à acheter : en emballages vendus (« 2 boîtes de 400 g »), sinon au poids arrondi
   function aAcheter(x) {
-    // pain : en baguettes, boules ou paquets (« 250:baguette:baguettes »)
-    if (x.achat) {
-      const [poids, un, plusieurs] = x.achat.split(":"), n = Math.max(1, Math.ceil(x.g / Number(poids) - 0.15));
-      return n + " " + (n > 1 ? plusieurs : un);
-    }
+    if (x.c) return x.c.texte;
     if (x.unite.startsWith("piece:")) { const n = Math.ceil(x.g / Number(x.unite.slice(6)) - 0.15); return Math.max(1, n) + (x.id === "oeufs" ? " œuf" + (n > 1 ? "s" : "") : ""); }
-    const liquide = x.unite === "ml";
-    if (x.g >= 1000) return (Math.ceil(x.g / 100) / 10).toLocaleString("fr-FR") + (liquide ? " L" : " kg");
-    const v = x.g >= 100 ? Math.ceil(x.g / 50) * 50 : x.g >= 20 ? Math.ceil(x.g / 10) * 10 : Math.max(1, Math.ceil(x.g));
+    return poids(x.g, x.unite === "ml");
+  }
+  function poids(g, liquide) {
+    if (g >= 1000) return (Math.ceil(g / 100) / 10).toLocaleString("fr-FR") + (liquide ? " L" : " kg");
+    const v = g >= 100 ? Math.ceil(g / 50) * 50 : g >= 20 ? Math.ceil(g / 10) * 10 : Math.max(1, Math.ceil(g));
     return v + (liquide ? " ml" : " g");
+  }
+  // ce qui restera de l'emballage entamé (rien pour les fruits et légumes à la pièce)
+  function resteTxt(x) {
+    const c = x.c;
+    if (!c || c.vrac || c.reste < Math.max(0.15 * c.q, 5)) return "";
+    if (x.unite.startsWith("piece:")) {
+      const n = Math.round(c.reste / Number(x.unite.slice(6)));
+      return n ? `il en restera ${n}` : "";
+    }
+    const liquide = x.unite === "ml", r = c.reste;
+    const v = r >= 1000 ? (Math.round(r / 100) / 10).toLocaleString("fr-FR") + (liquide ? " L" : " kg") : r >= 50 ? Math.round(r / 10) * 10 + (liquide ? " ml" : " g") : Math.round(r) + (liquide ? " ml" : " g");
+    return `il en restera ≈ ${v}`;
   }
 
   async function chargerPlan() {
@@ -133,6 +145,8 @@
     const retiresL = tout.filter((x) => !pl.has(x.id) && retires.has(x.id));
     const total = aAcheterL.reduce((s, x) => s + x.prix, 0);
     const reste = aAcheterL.filter((x) => !coches.has(x.id)).reduce((s, x) => s + x.prix, 0);
+    // part du total qui reste en réserve : le bout d'emballage d'épicerie / surgelés non utilisé cette semaine
+    const reserves = aAcheterL.filter((x) => x.c && SE_GARDE.includes(x.rayon)).reduce((s, x) => s + (x.c.reste / (x.c.n * x.c.q)) * x.prix, 0);
     // budget : à partir d'aujourd'hui, on compare à la part de budget des jours restants
     const jours = Object.keys(plan.jours).filter((d) => d >= depuis).length;
     const budget = pr.budget ? (pr.budget * jours) / 7 : null;
@@ -143,7 +157,7 @@
 
     const ligne = (x) => `<label class="article ${coches.has(x.id) ? "coche" : ""}">
         <input type="checkbox" data-art="${x.id}" ${coches.has(x.id) ? "checked" : ""}>
-        <span class="article-nom">${esc(x.nom)}<span class="doux">${esc(x.recettes.slice(0, 2).join(", "))}${x.recettes.length > 2 ? ` +${x.recettes.length - 2}` : ""}</span></span>
+        <span class="article-nom">${esc(x.nom)}<span class="doux">${esc(x.recettes.slice(0, 2).join(", "))}${x.recettes.length > 2 ? ` +${x.recettes.length - 2}` : ""}</span>${resteTxt(x) ? `<span class="doux article-reste">${resteTxt(x)}</span>` : ""}</span>
         <span class="article-qte"><b>${aAcheter(x)}</b><span class="doux">≈ ${euros(x.prix)}</span></span>
         <button type="button" class="article-suppr" data-retirer="${x.id}" aria-label="Retirer ${esc(x.nom)} de la liste">${I("x", 18)}</button>
       </label>`;
@@ -157,6 +171,7 @@
         <div class="ligne-sb"><span>${vue.decal === 0 ? `Du ${dateFr(depuis, { weekday: "long", day: "numeric" })} à dimanche` : `Semaine du ${dateFr(vue.lundi, { day: "numeric", month: "long" })}`} · ${pr.personnes} pers.</span><b>${euros(total)}</b></div>
         ${budget ? `<div class="barre-budget ${depasse ? "depasse" : ""}"><div style="width:${pc}%"></div></div>
           <div class="ligne-sb doux" style="font-size:.85rem"><span>${depasse ? `${euros(total - budget)} au-dessus du budget` : `Reste ${euros(budget - total)} sur le budget`}</span><span>budget ${euros(budget)}${jours < 7 ? ` (${jours} j)` : ""}</span></div>` : `<p class="doux" style="margin:6px 0 0">Pas de budget fixé (questionnaire de goûts).</p>`}
+        ${reserves >= 1 ? `<p class="doux" style="margin:8px 0 0">Dont ≈ ${euros(reserves)} de réserves : le reste des paquets et boîtes d'épicerie et de surgelés, qui ira au placard pour les semaines suivantes.</p>` : ""}
         ${depense ? `<p style="margin:8px 0 0">${I("receipt", 16)} Tickets de la semaine : <b>${euros(depense)}</b>${pr.budget ? ` sur ${euros(pr.budget)} de budget` : ""}</p>` : ""}
         ${coches.size ? `<p class="doux" style="margin:8px 0 0">Déjà dans le chariot : ${euros(total - reste)} · reste ${euros(reste)}</p>` : ""}
       </div>
@@ -172,7 +187,7 @@
         ${coches.size ? `<button class="bouton" id="fini">${I("check", 18)} Courses finies</button>` : ""}
       </div>
       ${T().bouton("Importer le ticket de caisse", "bouton secondaire")}
-      <p class="doux" style="margin:8px 4px 12px">Prix estimés avec des prix moyens de supermarché, pour les quantités utilisées dans les recettes (les emballages font souvent un peu plus). Les ingrédients des repas déjà notés comme mangés ne sont pas comptés.</p>`;
+      <p class="doux" style="margin:8px 4px 12px">Quantités en emballages vendus (boîte, paquet, pot…), arrondies au nombre à acheter, avec des prix indicatifs de supermarché (marque du magasin) : les prix de ton magasin peuvent varier un peu. Ce qui reste d'un emballage entamé d'épicerie ou de surgelés passe au placard quand tu termines tes courses. Les repas déjà notés comme mangés ne sont pas comptés.</p>`;
     garderPlace();
 
     brancherSemaine();
