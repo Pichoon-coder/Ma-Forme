@@ -233,7 +233,7 @@
         ${etapes.map((e, k) => `<div class="carte q-etape" data-k="${k}"><h3 class="titre-ico" style="margin-top:0">${I(e.ico)} ${e.titre}</h3>${e.html}</div>`).join("")}
         <div class="ligne" id="q-nav">
           ${depuisProfil ? "" : `<button type="button" class="bouton secondaire" id="q-prec">Précédent</button><button type="button" class="bouton" id="q-suiv">Suivant</button>`}
-          <button class="bouton" id="q-fin">Enregistrer</button>
+          ${depuisProfil ? "" : `<button class="bouton" id="q-fin">Enregistrer</button>`}
         </div>
       </form>`;
 
@@ -274,6 +274,8 @@
     $$("[data-ajout]").forEach((b) => (b.onclick = () => ajouter(b.dataset.ajout)));
     ["degouts", "aime"].forEach((cle) => ($("#saisie-" + cle).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(cle); } }));
 
+    // depuis le Profil : « Enregistrer » est en haut, dans l'en-tête, toujours visible
+    if (depuisProfil) A().boutonEnregistrer("f-menus");
     $("#f-menus").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);

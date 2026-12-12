@@ -131,7 +131,17 @@
     document.querySelectorAll(".onglets a").forEach((a) => a.classList.toggle("actif", a.dataset.onglet === onglet));
   }
 
+  // Bouton « Enregistrer » de l'en-tête : relié au formulaire de la page (attribut form),
+  // il reste visible en haut pendant le défilement. Sans formId : bouton caché.
+  function boutonEnregistrer(formId, texte = "Enregistrer") {
+    const b = document.getElementById("bouton-enregistrer");
+    if (!b) return;
+    b.hidden = !formId;
+    if (formId) { b.setAttribute("form", formId); b.textContent = texte; } else b.removeAttribute("form");
+  }
+
   async function router() {
+    boutonEnregistrer(null);
     detruireGraphes();
     if (window.Chrono?.actif) window.Chrono.actif.vue = null;  // le chrono continue en fond
     window.Ajout?.fermer();
@@ -969,7 +979,7 @@
     ecran.innerHTML = `
       ${premiere ? `<h2>Bienvenue !</h2><p class="doux" style="margin:0 4px 12px">Quelques informations pour personnaliser ton suivi et ton programme. Tout reste modifiable ensuite.</p>`
         : `<div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div><h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>`}
-      ${aFormulaire ? `<form id="f-profil">${formulaire}<button class="bouton">${premiere ? "C'est parti !" : "Enregistrer"}</button></form>` : ""}
+      ${aFormulaire ? `<form id="f-profil">${formulaire}${premiere ? `<button class="bouton">C'est parti !</button>` : ""}</form>` : ""}
       ${voir("rappels") && !premiere ? `<h2 class="titre-ico">${I("device-mobile", 24)} Notifications sur cet appareil</h2><div class="carte" id="bloc-notif"><p class="doux">Vérification…</p></div>` : ""}
       ${premiere ? `<button class="lien" id="deco">Se déconnecter</button>` : ""}
       ${section === "compte" ? `
@@ -1002,6 +1012,7 @@
     if (voir("rappels") && !premiere) blocNotifications();
 
     const form = $("#f-profil");
+    if (form) boutonEnregistrer("f-profil", premiere ? "C'est parti !" : "Enregistrer");
     if (form) form.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(form);
@@ -1465,7 +1476,7 @@
   }
 
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { restaurerDefil, lundiDe, joursEntre, points, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
+  window.AppAPI = { boutonEnregistrer, restaurerDefil, lundiDe, joursEntre, points, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
   // Retour dans l'appli (par ex. après la synchro de la montre) : on recharge les activités
   let dernierRetour = 0;
   document.addEventListener("visibilitychange", async () => {

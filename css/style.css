@@ -41,6 +41,8 @@ body {
 .sur-titre::first-letter { text-transform: uppercase; }
 .badge-demo { font-size: .68rem; background: var(--accent); color: #000; padding: 3px 8px; border-radius: 99px; font-weight: 700; }
 .avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--principal); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.05rem; text-decoration: none; }
+/* « Enregistrer » dans l'en-tête collant : reste visible pendant le défilement */
+.bouton.bouton-entete { width: auto; flex: none; margin: 0; padding: 10px 18px; border-radius: 99px; font-size: .95rem; box-shadow: 0 4px 12px rgba(79,70,229,.3); }
 .sous-onglets { display: flex; background: var(--bord); border-radius: 12px; padding: 3px; margin: 10px auto 0; max-width: 692px; }
 .sous-onglets a { flex: 1; text-align: center; padding: 7px 4px; border-radius: 9px; font-size: .92rem; font-weight: 600; color: var(--doux); text-decoration: none; }
 .sous-onglets a.actif { background: var(--carte); color: var(--texte); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
