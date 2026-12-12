@@ -89,6 +89,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--lilas); bor
 .puce input { position: absolute; opacity: 0; width: 0; height: 0; }
 .puce span { display: inline-block; padding: 8px 12px; border-radius: 99px; border: 1.5px solid var(--bord); font-size: .9rem; cursor: pointer; user-select: none; }
 .puce input:checked + span { background: var(--principal); color: #fff; border-color: var(--principal); }
+.midis { display: grid; gap: 10px; margin-top: 6px; }
+.midi-jour { display: flex; flex-direction: column; gap: 4px; }
+.midi-nom { font-weight: 600; font-size: .9rem; }
+.midi-jour .puce span { padding: 6px 10px; font-size: .85rem; }
 
 .segment { display: flex; background: var(--bord); border-radius: 12px; padding: 3px; }
 .segment button { flex: 1; border: none; background: none; padding: 9px; border-radius: 10px; font-size: .95rem; color: var(--texte); cursor: pointer; }
