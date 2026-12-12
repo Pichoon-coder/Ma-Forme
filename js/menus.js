@@ -37,7 +37,22 @@
     ["mexicaine", "Mexicaine"], ["americaine", "Burgers / américaine"],
   ];
   const PETIT_DEJ = [["sucre", "Sucré"], ["sale", "Salé"], ["les_deux", "Les deux"], ["aucun", "Je n'en prends pas"]];
-  const DEJEUNER = [["maison", "À la maison"], ["gamelle", "Gamelle au travail"], ["dehors", "Cantine / resto (pas à prévoir)"]];
+  // le midi, jour par jour (lundi = 0) : on cuisine sur place, on emporte une gamelle, ou on mange dehors
+  const MIDIS = [["cuisine", "Je cuisine"], ["gamelle", "Gamelle"], ["dehors", "Cantine / resto"]];
+  // réglage du midi pour le jour i (0 = lundi). Sans réglage par jour : l'ancien choix « le midi en semaine »
+  function midi(pr, i) {
+    const v = Array.isArray(pr?.midis) ? pr.midis[i] : null;
+    if (v) return v;
+    if (i >= 5) return "cuisine";
+    return pr?.dejeuner === "gamelle" || pr?.dejeuner === "dehors" ? pr.dejeuner : "cuisine";
+  }
+  // « Gamelle : lun., mar., mer., jeu. · Je cuisine : ven., sam., dim. »
+  function resumeMidis(pr) {
+    const jours = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+    return MIDIS.map(([v, l]) => [l, jours.filter((_, i) => midi(pr, i) === v)]).filter(([, d]) => d.length)
+      .map(([l, d]) => `${l} : ${d.length === 7 ? "tous les jours" : d.join(", ")}`).join(" · ");
+  }
+  const indexJour = (date) => (new Date(date + "T12:00:00").getDay() + 6) % 7;
   const TEMPS = [[15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 h et +"]];
   const NIVEAUX = [["debutant", "Débutant"], ["alaise", "À l'aise"], ["passionne", "Passionné"]];
   const MATERIEL = [
@@ -117,7 +132,7 @@
         <h3 class="titre-ico" style="margin-top:0">${I("flame")} Tes calories par repas</h3>
         <p class="doux" style="margin-top:0">Objectif du jour : <b>${nb(rep.total, 0)} kcal</b> (hors sport). Les menus seront calés sur ces repères :</p>
         ${rep.repas.map((r) => `<div class="ligne-sb" style="margin:4px 0"><span>${r.nom}</span><b>≈ ${nb(r.kcal, 0)} kcal</b></div>`).join("")}
-        ${pr.restes ? `<p class="doux" style="margin-bottom:0">Le dîner pourra être cuisiné en double pour le ${pr.dejeuner === "gamelle" ? "repas de midi au travail" : "déjeuner"} du lendemain.</p>` : ""}
+        ${pr.restes && [0, 1, 2, 3, 4, 5, 6].some((i) => midi(pr, i) === "gamelle") ? `<p class="doux" style="margin-bottom:0">La veille d'une gamelle, le dîner pourra être cuisiné en double pour l'emporter le lendemain midi.</p>` : ""}
       </div>
       <div class="carte">
         <div class="ligne-sb" style="align-items:center">
@@ -127,6 +142,7 @@
         <p style="margin-bottom:4px"><b>Régime :</b> ${esc(contraintes.join(" · "))}</p>
         <p style="margin:4px 0"><b>J'évite :</b> ${degouts.length ? esc(degouts.join(", ")) : "rien de spécial"}</p>
         <p style="margin:4px 0"><b>J'aime :</b> ${esc([...libelles(CUISINES, pr.cuisines), pr.aime_autres].filter(Boolean).join(", ") || "—")}</p>
+        <p style="margin:4px 0"><b>Le midi :</b> ${esc(resumeMidis(pr))}</p>
         <p style="margin:4px 0"><b>Cuisine :</b> ${libelle(TEMPS, pr.temps_semaine)} en semaine, ${libelle(TEMPS, pr.temps_weekend)} le week-end · ${esc(libelles(MATERIEL, pr.materiel).join(", ") || "pas de matériel")}</p>
         <p style="margin:4px 0 0"><b>Foyer :</b> ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}${pr.budget ? ` · budget ${nb(pr.budget, 0)} € par semaine` : " · pas de budget fixé"}</p>
       </div>
@@ -203,8 +219,10 @@
         <label>Plutôt en…</label>${puces("pain_forme", PAIN_FORMES, pr.pain?.forme || "", "radio")}
         <p class="doux" style="margin-bottom:0">Ce pain remplace celui des recettes (tartines, soupes, omelettes…) : calories et liste de courses suivent.</p>` },
       { ico: "calendar", titre: "Ton organisation", html: `
-        <label>Le midi en semaine</label>${puces("dejeuner", DEJEUNER, pr.dejeuner, "radio")}
-        <label class="puce" style="margin-top:12px;display:block"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Cuisiner le soir en double pour le lendemain midi</span></label>
+        <label>Le midi, jour par jour</label>
+        <p class="doux" style="margin-top:0">« Je cuisine » : un plat préparé sur place à midi. « Gamelle » : un plat qui se transporte et se réchauffe, de préférence les restes du dîner de la veille. « Cantine / resto » : rien à préparer.</p>
+        <div class="midis">${JOURS_L.map((nom, i) => `<div class="midi-jour"><span class="midi-nom">${nom}</span>${puces("midi_" + i, MIDIS, midi(pr, i), "radio")}</div>`).join("")}</div>
+        <label class="puce" style="margin-top:12px;display:block"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Les jours de gamelle, cuisiner le dîner de la veille en double</span></label>
         <label class="puce" style="margin-top:8px;display:block"><input type="checkbox" name="collation" ${pr.collation ? "checked" : ""}><span>Prévoir une collation dans la journée</span></label>
         <label>Un fruit en fin de repas, au…</label>${puces("fruit_repas", REPAS_DESSERT, des.fruit)}
         <label>Un laitage (yaourt, fromage blanc, fromage…), au…</label>${puces("laitage_repas", REPAS_DESSERT, des.laitage)}
@@ -289,7 +307,8 @@
         aime_autres: [...f.getAll("aime_libres"), ...decouper($("#saisie-aime").value)].join(", "),
         petit_dej: f.get("petit_dej") || "sucre",
         pain: { sorte: f.get("pain_sorte") || "", forme: f.get("pain_forme") || "" },
-        dejeuner: f.get("dejeuner") || "maison",
+        midis: JOURS_L.map((_, i) => f.get("midi_" + i) || midi(pr, i)),
+        dejeuner: f.get("midi_0") === "cuisine" ? "maison" : f.get("midi_0") || "maison",
         restes: !!f.get("restes"),
         collation: !!f.get("collation"),
         desserts: { fruit: f.getAll("fruit_repas"), laitage: f.getAll("laitage_repas") },
@@ -305,10 +324,10 @@
         maj: new Date().toISOString(),
       };
       try {
-        const avant = JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.regime, pr.exclusions, pr.notes]);
+        const avant = JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.regime, pr.exclusions, pr.notes, JOURS_L.map((_, i) => midi(pr, i))]);
         etat.profil = await DB.enregistrerProfil({ pref_repas: d });
-        const change = prefs() && avant !== JSON.stringify([d.degouts, d.degouts_autres, d.allergies, d.regime, d.exclusions, d.notes]);
-        toast(change ? "Préférences enregistrées. Dans « Ma semaine », touche « Mettre à jour mes menus »." : "Préférences enregistrées", change ? 6000 : 3000);
+        const change = prefs() && avant !== JSON.stringify([d.degouts, d.degouts_autres, d.allergies, d.regime, d.exclusions, d.notes, d.midis]);
+        toast(change ? "Préférences enregistrées. Va dans « Ma semaine » pour mettre tes menus à jour." : "Préférences enregistrées", change ? 6000 : 3000);
         location.hash = depuisProfil ? "#profil" : "#menus";
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
@@ -594,19 +613,19 @@
         return m;
       };
       if (pr.petit_dej !== "aucun") j.petit_dej = prendre("petit_dej", {});
-      // déjeuner : resto/cantine, reste du dîner de la veille, ou nouvelle recette
-      const gamelle = !weekend && pr.dejeuner === "gamelle";
+      // déjeuner : resto/cantine, gamelle (de préférence le reste du dîner de la veille), ou plat cuisiné sur place
+      const mode = midi(pr, i), gamelle = mode === "gamelle";
       const veille = i > 0 ? jours[ajouterJours(lundi, i - 1)].diner : null;
       const rv = veille?.r ? recette(veille.r) : null;
-      if (!weekend && pr.dejeuner === "dehors") j.dejeuner = { dehors: true };
+      if (mode === "dehors" && !garde.dejeuner?._garde) j.dejeuner = { dehors: true };
       else if (garde.dejeuner?._garde) { const { _garde, ...m } = garde.dejeuner; j.dejeuner = m; }
-      else if (pr.restes && rv && rv.reste && (!gamelle || rv.gamelle) && !(ancien?.figer && ajouterJours(lundi, i - 1) < ancien.figer && !veille.double)) {
+      else if (gamelle && pr.restes && rv && rv.reste && rv.gamelle && !(ancien?.figer && ajouterJours(lundi, i - 1) < ancien.figer && !veille.double)) {
         j.dejeuner = { r: rv.id, f: facteur(rv, cibles.dejeuner, "dejeuner"), reste: true };
         veille.double = true;
       } else j.dejeuner = prendre("dejeuner", { tempsMax, gamelle });
       // dîner : si le lendemain midi peut manger les restes, on préfère un plat qui se garde
-      const demainDehors = i < 6 && i + 1 < 5 && pr.dejeuner === "dehors";
-      j.diner = prendre("diner", { tempsMax, reste: pr.restes && i < 6 && !demainDehors, gamelle: pr.restes && pr.dejeuner === "gamelle" && i < 4 });
+      const demainGamelle = pr.restes && i < 6 && midi(pr, i + 1) === "gamelle";
+      j.diner = prendre("diner", { tempsMax, reste: demainGamelle, gamelle: demainGamelle });
       if (pr.collation) j.collation = prendre("collation", {});
       jours[date] = j;
     }
@@ -673,7 +692,8 @@
         if (m.aucun || !recette(m.r)) return `<div class="carte">${titre}<span></span></div><p class="doux" style="margin:6px 0 0">Aucune recette ne correspond à tes critères pour ce repas.</p></div>`;
         const r = recette(m.r), v = nutriRepas(m), des = libDesserts(m);
         totalJour += v.kcal;
-        const infos = [m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null, m.double ? "cuisiner pour 2 repas (demain midi)" : null].filter(Boolean).join(" · ");
+        const enGamelle = t === "dejeuner" && midi(pr, indexJour(sem.jour)) === "gamelle";
+        const infos = [enGamelle ? "gamelle" : null, m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null, m.double ? `cuisiner pour 2 repas (demain midi${midi(pr, (indexJour(sem.jour) + 1) % 7) === "gamelle" ? ", en gamelle" : ""})` : null].filter(Boolean).join(" · ");
         const passe = sem.jour <= auj;
         return `<div class="carte" data-type="${t}">${titre}<span>${nb(v.kcal, 0)} kcal</span></div>
           <button class="lien-recette" data-voir="${t}">${esc(r.nom)}</button>
@@ -694,7 +714,13 @@
           <button class="bouton" id="maj-gouts" style="margin-top:8px">${I("refresh", 18)} Mettre à jour mes menus</button>
           <span class="doux" style="display:block;margin-top:6px;font-size:.84rem">Seuls ces repas sont remplacés, le reste de la semaine ne bouge pas.</span>
         </div>` : "";
-      ecran.innerHTML = `${entete}${bandeau}
+      const midisAChanger = midisARevoir(plan, pr, auj);
+      const bandeauMidis = midisAChanger.length ? `<div class="alerte" id="bandeau-midis" style="margin-bottom:12px">
+          <b>Tes midis ont changé.</b> ${midisAChanger.length} déjeuner${midisAChanger.length > 1 ? "s" : ""} à venir ne ${midisAChanger.length > 1 ? "correspondent" : "correspond"} plus à ce que tu as choisi (je cuisine, gamelle ou cantine).
+          <button class="bouton" id="maj-midis" style="margin-top:8px">${I("refresh", 18)} Adapter mes midis</button>
+          <span class="doux" style="display:block;margin-top:6px;font-size:.84rem">Seuls ces déjeuners changent, le reste de la semaine ne bouge pas.</span>
+        </div>` : "";
+      ecran.innerHTML = `${entete}${bandeau}${bandeauMidis}
         <div class="jours-semaine">${jours.map((d, i) => `<button data-jour="${d}" class="${d === sem.jour ? "actif" : ""} ${d === auj ? "aujourdhui" : ""}"><span>${JOURS_C[i]}</span><b>${Number(d.slice(8))}</b></button>`).join("")}</div>
         <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
         ${cartes}
@@ -715,6 +741,11 @@
     $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
     $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
     $$("[data-note]").forEach((b) => (b.onclick = () => { const [n, t] = b.dataset.note.split(":"); noter(sem.jour, t, Number(n)); }));
+    $("#maj-midis") && ($("#maj-midis").onclick = async () => {
+      const n = adapterMidis(sem.plan, prefs(), A().aujourdhui());
+      await sauver(); dessinerSemaine();
+      A().toast(`${n} déjeuner${n > 1 ? "s" : ""} adapté${n > 1 ? "s" : ""}.`);
+    });
     $("#maj-gouts") && ($("#maj-gouts").onclick = async () => {
       const n = mettreAJour(sem.plan, prefs(), A().aujourdhui());
       await sauver(); dessinerSemaine();
@@ -779,6 +810,46 @@
     }
     return l;
   }
+  // déjeuners à venir qui ne collent plus au réglage du midi (cuisine / gamelle / cantine)
+  function midisARevoir(plan, pr, depuis) {
+    const l = [];
+    for (const date of Object.keys(plan?.jours || {}).sort()) {
+      const m = plan.jours[date].dejeuner;
+      if (date < depuis || !m || m.mange || m.verrou) continue;
+      const mode = midi(pr, indexJour(date)), r = m.r && recette(m.r);
+      if (mode === "dehors" ? !m.dehors : m.dehors) l.push(date);
+      else if (mode === "cuisine" && m.reste) l.push(date);
+      else if (mode === "gamelle" && r && !r.gamelle) l.push(date);
+      else if (mode === "gamelle" && r && !m.reste && pr.restes && resteDispo(plan, date, pr)) l.push(date);
+    }
+    return l;
+  }
+  // le dîner de la veille (pas encore mangé) peut-il remplir la gamelle ?
+  function resteDispo(plan, date, pr) {
+    const v = plan.jours[A().ajouterJours(date, -1)]?.diner, rv = v?.r && recette(v.r);
+    return !!(pr.restes && rv && rv.reste && rv.gamelle && !v.mange);
+  }
+  function adapterMidis(plan, pr, depuis) {
+    const { ajouterJours } = A();
+    const dates = midisARevoir(plan, pr, depuis);
+    const utilise = {};
+    Object.values(plan.jours).forEach((j) => ORDRE.forEach((t) => { if (j[t]?.r) utilise[j[t].r] = (utilise[j[t].r] || 0) + 1; }));
+    const ctx = contexte(pr, Math.random, utilise);
+    for (const date of dates) {
+      const m = plan.jours[date].dejeuner, mode = midi(pr, indexJour(date));
+      const veille = plan.jours[ajouterJours(date, -1)]?.diner;
+      if (m.reste && veille) delete veille.double;
+      if (mode === "dehors") { plan.jours[date].dejeuner = { dehors: true }; continue; }
+      if (mode === "gamelle" && resteDispo(plan, date, pr)) {
+        const rv = recette(veille.r);
+        plan.jours[date].dejeuner = garnir({ r: rv.id, f: facteur(rv, ctx.cibles.dejeuner, "dejeuner"), reste: true, fruit: m.fruit, laitage: m.laitage }, "dejeuner", pr, ctx);
+        veille.double = true;
+        continue;
+      }
+      plan.jours[date].dejeuner = garnir({ ...choisirSimple("dejeuner", pr, utilise, date), fruit: m.fruit, laitage: m.laitage }, "dejeuner", pr, ctx);
+    }
+    return dates.length;
+  }
   function mettreAJour(plan, pr, depuis) {
     let n = 0;
     const sautes = new Set();
@@ -805,18 +876,18 @@
     const ctx = contexte(pr, Math.random, utilise);
     const demain = plan.jours[ajouterJours(date, 1)], dl = demain?.dejeuner;
     // le déjeuner du lendemain peut-il être les restes de ce dîner ?
-    const iDemain = i + 1, gamelleDemain = iDemain < 5 && pr.dejeuner === "gamelle";
-    const lienPossible = type === "diner" && pr.restes && dl && !dl.dehors && !dl.mange && !dl.verrou;
+    const gamelleDemain = i < 6 && midi(pr, i + 1) === "gamelle";
+    const lienPossible = type === "diner" && pr.restes && gamelleDemain && dl && !dl.dehors && !dl.mange && !dl.verrou;
     const r = choisir(type, pr, ctx, { sauf: [m.r], tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine,
-      gamelle: (type === "dejeuner" && !weekend && pr.dejeuner === "gamelle") || (lienPossible && gamelleDemain), reste: lienPossible });
+      gamelle: (type === "dejeuner" && midi(pr, i) === "gamelle") || lienPossible, reste: lienPossible });
     if (!r) return silencieux || A().toast("Pas d'autre recette compatible.");
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
     plan.jours[date][type] = garnir({ r: r.id, f: facteur(r, cible, type), fruit: m.fruit, laitage: m.laitage }, type, pr, ctx);
-    if (lienPossible && r.reste && (!gamelleDemain || r.gamelle)) {
+    if (lienPossible && r.reste && r.gamelle) {
       // le nouveau dîner se garde : on en cuisine pour 2, le lendemain midi mange les restes
       plan.jours[date].diner.double = true;
       demain.dejeuner = garnir({ r: r.id, f: 1, reste: true, fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
-      if (!silencieux && (!dl.reste || dl.r !== r.id)) A().toast("Cuisine-le en double : demain midi, tu manges les restes.");
+      if (!silencieux && (!dl.reste || dl.r !== r.id)) A().toast("Cuisine-le en double : demain midi, les restes vont dans ta gamelle.");
     } else if (type === "diner" && dl?.reste && !dl.mange) {
       // il ne se garde pas : le lendemain midi a une autre recette
       demain.dejeuner = garnir({ ...choisirSimple("dejeuner", pr, utilise, ajouterJours(date, 1)), fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
@@ -826,7 +897,7 @@
   }
   function choisirSimple(type, pr, utilise, date) {
     const i = Object.keys(sem.plan.jours).sort().indexOf(date), weekend = i >= 5;
-    const r = choisir(type, pr, contexte(pr, Math.random, utilise), { tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: !weekend && pr.dejeuner === "gamelle" });
+    const r = choisir(type, pr, contexte(pr, Math.random, utilise), { tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: type === "dejeuner" && midi(pr, i) === "gamelle" });
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
     return r ? { r: r.id, f: facteur(r, cible, type) } : { aucun: true };
   }
@@ -934,10 +1005,10 @@
     if (!j) return null;
     const pr = prefs(), cibles = {};
     repartition(pr).repas.forEach((x) => (cibles[x.id] = x.kcal));
-    const weekend = [0, 6].includes(new Date(date + "T12:00:00").getDay());
+    const gamelle = midi(pr, indexJour(date)) === "gamelle";
     return ORDRE.filter((t) => j[t]).map((t) => {
       const m = j[t], r = !m.dehors && !m.aucun ? recette(m.r) : null;
-      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && !weekend && pr.dejeuner === "gamelle" };
+      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && gamelle && !m.dehors };
     });
   }
   async function noterDepuis(date, type) {
