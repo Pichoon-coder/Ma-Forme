@@ -14,7 +14,28 @@
     { id: "collation", nom: "Collations", icone: "apple" },
   ];
   const OFF = "https://world.openfoodfacts.org";
-  const CHAMPS_OFF = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size";
+  const CHAMPS_OFF = "code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size,quantity,product_quantity_unit,categories_tags";
+  // Liquides : quantités en ml / cl / L (1 ml compté comme 1 g pour les calories)
+  // familles Ciqual : laits, eaux, boissons, boissons alcoolisées, soupes, huiles, laits infantiles
+  const GROUPES_LIQUIDES = new Set(["0102", "0501", "0601", "0602", "0603", "0902", "0904", "1101"]);
+  const PAS_LIQUIDE = /poudre|concentr[eé] sucr|lyophilis|deshydrat|déshydrat|instantan|en morceaux|en granul/i;
+  const UNITES_LIQ = [["ml", 1], ["cl", 10], ["L", 1000]];
+  const estLiquide = (al) => al?.unite === "ml";
+  // unité d'un aliment enregistré (journal, favoris) : colonne unite, sinon table Ciqual, sinon étiquette
+  function uniteDe(e) {
+    if (e.unite) return e.unite;
+    if (e.source === "ciqual" && ciq) return ciq.liste.find((x) => x.code === String(e.code))?.unite || null;
+    return entreeLiquide(e) ? "ml" : null;
+  }
+  // quantité lisible : « 250 g » ou, pour un liquide, « 25 cl » / « 1,5 L » / « 200 ml »
+  function qteTexte(g, liquide) {
+    if (!liquide) return kcalFmt(g) + " g";
+    if (g >= 1000) return (Math.round(g / 10) / 100).toLocaleString("fr-FR") + " L";
+    if (g >= 100 && g % 10 === 0) return (g / 10).toLocaleString("fr-FR") + " cl";
+    return kcalFmt(g) + " ml";
+  }
+  // entrée du journal enregistrée avant la colonne « unite » : on regarde l'étiquette de portion
+  const entreeLiquide = (e) => e.unite === "ml" || (!e.unite && /\d\s*(ml|cl|l)\b|\bverre\b/i.test(e.portion_label || ""));
   // Repas repliés (mémorisé sur l'appareil, pour tous les jours)
   const replies = () => { try { return new Set(JSON.parse(localStorage.getItem("repas_replies") || "[]")); } catch (e) { return new Set(); } };
   let yJour = null;   // position dans la journée avant d'ouvrir l'ajout d'un aliment
@@ -43,7 +64,10 @@
       source: "ciqual", code: String(code), cle: "ciqual:" + code, nom, groupe,
       kcal100: kcal, prot100: p, gluc100: g, lip100: l, norm: " " + normaliser(nom).replace(/[^a-z0-9]+/g, " "),
     }));
-    d.liste.forEach((a) => { const p = K().portion(a, d.groupes); a.portion_g = p.g; a.portion_label = p.label; });
+    d.liste.forEach((a) => {
+      const p = K().portion(a, d.groupes); a.portion_g = p.g; a.portion_label = p.label;
+      if (GROUPES_LIQUIDES.has(d.groupes?.[a.groupe]?.[0]) && !PAS_LIQUIDE.test(a.nom)) a.unite = "ml";
+    });
     ciq = d;
     return d;
   }
@@ -82,7 +106,12 @@
     const marque = (p.brands || "").split(",")[0].trim();
     const nom = (p.product_name_fr || p.product_name || "Produit sans nom").trim() + (marque ? " — " + marque : "");
     const sq = Number(p.serving_quantity);
+    // liquide : vendu en ml / cl / L, portion en ml, ou rangé dans les boissons
+    const u = String(p.product_quantity_unit || "").toLowerCase();
+    const liquide = ["ml", "cl", "l"].includes(u) || /\d\s*(ml|cl|l)\b/i.test(String(p.quantity || "") + " " + String(p.serving_size || ""))
+      || (p.categories_tags || []).some((t) => /^en:(beverages|milks|plant-based-milks|soups|vegetable-oils)$/.test(t));
     return {
+      unite: liquide ? "ml" : null,
       source: "off", code: String(p.code), cle: "off:" + p.code, nom,
       kcal100: Math.round(kcal), prot100: arrondi(n.proteins_100g), gluc100: arrondi(n.carbohydrates_100g), lip100: arrondi(n.fat_100g),
       portion_g: sq > 0 && sq < 2000 ? sq : 100, portion_label: sq > 0 ? (p.serving_size ? "1 portion (" + p.serving_size + ")" : "1 portion") : "100 g",
@@ -202,7 +231,7 @@
               <span class="chevron" aria-hidden="true">${reduit ? "▸" : "▾"}</span></button>`
           : `<div class="ligne"><h3 style="margin:0" class="titre-ico">${I(r.icone)} ${r.nom}</h3></div>`}
           ${reduit ? "" : liste.map((e) => `<div class="entree">
-              <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? kcalFmt(e.quantite_g) + " g · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
+              <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? qteTexte(Number(e.quantite_g), uniteDe(e) === "ml") + " · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
               <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">${I("x", 18)}</button>
             </div>`).join("")}
           ${reduit ? "" : `<button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>`}
@@ -284,11 +313,11 @@
     // récents : un exemplaire par aliment, du plus récent au plus ancien
     const vus = new Set();
     recents = recents.filter((e) => { const k = e.source === "rapide" ? "rapide:" + e.nom : e.source + ":" + e.code; if (vus.has(k)) return false; vus.add(k); return true; })
-      .slice(0, 30).map((e) => ({ ...e, cle: e.source + ":" + e.code, rapideKcal: e.source === "rapide" ? Number(e.kcal) : null }));
+      .slice(0, 30).map((e) => ({ ...e, unite: uniteDe(e), cle: e.source + ":" + e.code, rapideKcal: e.source === "rapide" ? Number(e.kcal) : null }));
     const estFavori = (cle) => favoris.some((f) => f.cle === cle);
 
     const ligne = (a, i) => `<button class="resultat" data-i="${i}">
-        <span style="flex:1;text-align:left">${esc(a.nom)}${estFavori(a.cle) ? " " + I("star-plein", 14, "etoile") : ""}<br><span class="doux">${a.rapideKcal != null ? kcalFmt(a.rapideKcal) + " kcal" : kcalFmt(a.kcal100) + " kcal / 100 g"}${a.source === "off" ? " · produit du commerce" : ""}</span></span>
+        <span style="flex:1;text-align:left">${esc(a.nom)}${estFavori(a.cle) ? " " + I("star-plein", 14, "etoile") : ""}<br><span class="doux">${a.rapideKcal != null ? kcalFmt(a.rapideKcal) + " kcal" : kcalFmt(a.kcal100) + (estLiquide(a) ? " kcal / 100 ml" : " kcal / 100 g")}${a.source === "off" ? " · produit du commerce" : ""}</span></span>
         <span aria-hidden="true">›</span></button>`;
     let liste = [];
     const montrer = (items, vide, extra = "") => {
@@ -308,7 +337,7 @@
       const onglets = `<div class="segment" style="margin-bottom:10px">
         <button data-onglet-l="recents" class="${onglet === "recents" ? "actif" : ""}">${I("history", 18)} Récents</button>
         <button data-onglet-l="favoris" class="${onglet === "favoris" ? "actif" : ""}">${I("star", 18)} Favoris</button></div>`;
-      const items = onglet === "recents" ? recents : favoris.map((f) => ({ ...f }));
+      const items = onglet === "recents" ? recents : favoris.map((f) => ({ ...f, unite: uniteDe(f) }));
       montrer(items, onglet === "recents" ? "Les aliments que tu ajoutes apparaîtront ici." : "Touche « Ajouter aux favoris » sur un aliment pour l'ajouter à tes favoris.");
       zone().insertAdjacentHTML("afterbegin", onglets);
       A().$$("[data-onglet-l]").forEach((b) => (b.onclick = () => { onglet = b.dataset.ongletL; vueOnglets(); }));
@@ -342,19 +371,26 @@
       if (al.rapideKcal != null) return saisieRapide(repasChoisi(), al.nom, al.rapideKcal);
       const rep = repasChoisi();
       let g = Number(al.portion_g) || 100;
-      const choix = [[al.portion_label || "1 portion", al.portion_g], ["½ " + (al.portion_label || "portion").replace(/^1 /, ""), al.portion_g / 2], ["2 × " + (al.portion_label || "portion").replace(/^1 /, ""), al.portion_g * 2], ["100 g", 100]]
+      const liq = estLiquide(al);
+      // unité choisie pour les liquides (retenue sur l'appareil)
+      let unite = liq ? (UNITES_LIQ.find(([u]) => u === localStorage.getItem("repas_unite_liquide")) || UNITES_LIQ[0]) : ["g", 1];
+      const label100 = liq ? "100 ml" : "100 g";
+      const choix = [[al.portion_label || "1 portion", al.portion_g], ["½ " + (al.portion_label || "portion").replace(/^1 /, "").replace(/ \(.*\)$/, ""), al.portion_g / 2], ["2 × " + (al.portion_label || "portion").replace(/^1 /, "").replace(/ \(.*\)$/, ""), al.portion_g * 2], [label100, 100]]
         .filter(([, v], i, t) => v > 0 && t.findIndex((x) => x[1] === v) === i);
       ecran.innerHTML = `
         <div class="ligne" style="margin:6px 0 10px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Retour</button><span></span></div>
         <div class="carte">
           <h3>${esc(al.nom)}</h3>
-          <div class="doux">Pour 100 g : <b>${kcalFmt(al.kcal100)} kcal</b> · Protéines ${dec(al.prot100)} g · Glucides ${dec(al.gluc100)} g · Lipides ${dec(al.lip100)} g</div>
+          <div class="doux">Pour ${label100} : <b>${kcalFmt(al.kcal100)} kcal</b> · Protéines ${dec(al.prot100)} g · Glucides ${dec(al.gluc100)} g · Lipides ${dec(al.lip100)} g</div>
           <div class="doux" style="font-size:.75rem;margin-top:4px">${al.source === "off" ? "Open Food Facts (ODbL)" : "Anses, table Ciqual 2025"}</div>
         </div>
         <div class="carte">
           <label>Quantité</label>
-          <div class="puces">${choix.map(([l, v]) => `<button type="button" class="badge" data-g="${v}">${esc(l)} · ${Math.round(v)} g</button>`).join("")}</div>
-          <div class="ligne" style="margin-top:10px"><input id="grammes" type="number" min="1" max="3000" inputmode="decimal" value="${Math.round(g)}" aria-label="Grammes"><span style="flex:none">g</span></div>
+          <div class="puces">${choix.map(([l, v]) => `<button type="button" class="badge" data-g="${v}">${esc(l)}${l === label100 ? "" : " · " + qteTexte(Math.round(v), liq)}</button>`).join("")}</div>
+          <div class="ligne" style="margin-top:10px"><input id="grammes" type="number" min="0" max="5000" step="any" inputmode="decimal" value="${Math.round(g)}" aria-label="Quantité">${liq
+            ? `<select id="unite-qte" style="width:auto;flex:none" aria-label="Unité">${UNITES_LIQ.map(([u]) => `<option value="${u}">${u}</option>`).join("")}</select>`
+            : `<span style="flex:none">g</span>`}</div>
+          ${liq ? `<p class="doux" style="margin:4px 0 0;font-size:.8rem">Liquide : 1 L = 100 cl = 1000 ml.</p>` : ""}
           <div class="grand centre" id="kcal-calc" style="margin-top:12px"></div>
           <div class="doux centre" id="macros-calc"></div>
           <label>Repas</label>
@@ -362,18 +398,26 @@
           <button class="bouton" id="ajouter">Ajouter</button>
           <button class="bouton secondaire" id="fav">${estFavori(al.cle) ? I("star-plein", 18) + " Retirer des favoris" : I("star", 18) + " Ajouter aux favoris"}</button>
         </div>`;
+      const arr = (x) => Math.round(x * 100) / 100;
+      // le champ affiche la quantité dans l'unité choisie ; g reste en grammes (ou ml)
+      const montrerQte = () => { $("#grammes").value = arr(g / unite[1]); if (liq) $("#unite-qte").value = unite[0]; };
       const maj = () => {
-        g = Number($("#grammes").value) || 0;
+        g = Math.round((Number(String($("#grammes").value).replace(",", ".")) || 0) * unite[1] * 10) / 10;
         const c = calcul(al, g);
         $("#kcal-calc").textContent = kcalFmt(c.kcal) + " kcal";
         $("#macros-calc").textContent = `Protéines ${dec(c.proteines)} g · Glucides ${dec(c.glucides)} g · Lipides ${dec(c.lipides)} g`;
       };
       $("#grammes").oninput = maj;
-      A().$$("[data-g]").forEach((b) => (b.onclick = () => { $("#grammes").value = Math.round(Number(b.dataset.g)); maj(); }));
-      maj();
+      if (liq) $("#unite-qte").onchange = () => {
+        unite = UNITES_LIQ.find(([u]) => u === $("#unite-qte").value);
+        localStorage.setItem("repas_unite_liquide", unite[0]);
+        montrerQte(); maj();
+      };
+      A().$$("[data-g]").forEach((b) => (b.onclick = () => { g = Math.round(Number(b.dataset.g)); montrerQte(); maj(); }));
+      montrerQte(); maj();
       $("#retour").onclick = () => ouvrirAjout(rep);
       $("#fav").onclick = async () => {
-        const f = { cle: al.cle, source: al.source, code: al.code, nom: al.nom, kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label };
+        const f = { cle: al.cle, unite: al.unite || null, source: al.source, code: al.code, nom: al.nom, kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label };
         try {
           if (estFavori(al.cle)) { await A().DB.supprimerFavori(al.cle); favoris = favoris.filter((x) => x.cle !== al.cle); $("#fav").innerHTML = I("star", 18) + " Ajouter aux favoris"; }
           else { await A().DB.ajouterFavori(f); favoris.push(f); $("#fav").innerHTML = I("star-plein", 18) + " Retirer des favoris"; }
@@ -384,7 +428,7 @@
         const c = calcul(al, g);
         try {
           await A().DB.ajouterEntree({
-            date: dateJour, repas: $("#repas-fiche").value, source: al.source, code: al.code, nom: al.nom, quantite_g: g,
+            date: dateJour, repas: $("#repas-fiche").value, source: al.source, code: al.code, nom: al.nom, quantite_g: g, unite: al.unite || null,
             kcal: Math.round(c.kcal), proteines: c.proteines, glucides: c.glucides, lipides: c.lipides,
             kcal100: al.kcal100, prot100: al.prot100, gluc100: al.gluc100, lip100: al.lip100, portion_g: al.portion_g, portion_label: al.portion_label,
           });
