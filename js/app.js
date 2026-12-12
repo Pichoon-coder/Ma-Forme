@@ -162,6 +162,85 @@
   }
   window.addEventListener("hashchange", router);
 
+  // ---------------- Retour arrière : flèche en haut + glisser depuis le bord gauche ----------------
+  // On ne remonte jamais l'historique du téléphone (ça pourrait renvoyer dans un autre onglet) :
+  // on « appuie » sur le bouton retour de la page affichée (‹ Ma semaine, ‹ Retour, ‹ Profil…).
+  // À la racine d'un onglet il n'y en a pas : pas de flèche, et le glissement ne fait rien.
+  function cibleRetour() {
+    const visible = (el) => el && el.offsetParent !== null;
+    for (const el of ecran.querySelectorAll("#retour, a.lien-retour, .ligne > .bouton.secondaire")) {
+      if (!visible(el)) continue;
+      if (el.id === "retour" || el.classList.contains("lien-retour") || /^‹\s*\S/.test(el.textContent.trim())) return el;
+    }
+    const sur = document.querySelector("#sur-titre .lien-retour");  // Profil › Aujourd'hui
+    return visible(sur) ? sur : null;
+  }
+  const btnRetour = document.getElementById("bouton-retour");
+  btnRetour.onclick = () => cibleRetour()?.click();
+  let majRetourPrevue = false;
+  function majRetour() {
+    majRetourPrevue = false;
+    const c = cibleRetour();
+    const cache = !c || document.body.classList.contains("sans-entete");
+    if (btnRetour.hidden !== cache) btnRetour.hidden = cache;   // ne change que si besoin (sinon boucle avec l'observateur)
+    const nom = c ? c.textContent.replace("‹", "").trim() || "Retour" : "Retour";
+    if (btnRetour.getAttribute("aria-label") !== nom) btnRetour.setAttribute("aria-label", nom);
+  }
+  // les pages filles (recette, détail d'un repas…) s'affichent sans changer d'adresse : on surveille l'écran
+  new MutationObserver(() => { if (!majRetourPrevue) { majRetourPrevue = true; requestAnimationFrame(majRetour); } })
+    .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+
+  // Glisser le doigt depuis le bord gauche de l'écran vers la droite = retour
+  const indic = document.getElementById("indic-retour");
+  const BORD = 30, SEUIL = () => Math.min(110, window.innerWidth * 0.3);
+  let geste = null;
+  function poserGeste(dx, anim) {
+    const t = anim ? "transform .18s ease, opacity .18s ease" : "none";
+    ecran.style.transition = indic.style.transition = t;
+    ecran.style.transform = dx ? `translateX(${dx}px)` : "";
+    document.documentElement.classList.toggle("glisse-retour", !!dx);
+    const p = Math.min(1, dx / SEUIL());
+    indic.style.transform = `translateX(${Math.min(dx, SEUIL()) * 0.6 + 4}px) scale(${0.7 + 0.3 * p})`;
+    indic.style.opacity = dx ? String(p) : "0";
+    indic.style.background = p >= 1 ? "" : "var(--doux)";
+  }
+  document.addEventListener("touchstart", (e) => {
+    geste = null;
+    if (e.touches.length !== 1 || e.touches[0].clientX > BORD) return;
+    if (document.body.classList.contains("sans-entete") || !document.getElementById("feuille-ajout").hidden) return;
+    const cible = cibleRetour();
+    if (cible) geste = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, sens: null, cible };
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!geste) return;
+    const t = e.touches[0], dx = t.clientX - geste.x0, dy = t.clientY - geste.y0;
+    if (geste.sens === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      geste.sens = dx > Math.abs(dy) ? "h" : "v";      // vers la droite et plutôt à l'horizontale
+      if (geste.sens === "v") { geste = null; return; }
+    }
+    e.preventDefault();                                  // la page ne défile pas pendant le geste
+    geste.dx = Math.max(0, dx);
+    poserGeste(geste.dx * 0.85, false);
+  }, { passive: false });
+  function finGeste() {
+    if (!geste) return;
+    const g = geste; geste = null;
+    if (g.sens !== "h") return;
+    if (g.dx < SEUIL()) { poserGeste(0, true); return; }
+    poserGeste(window.innerWidth * 0.5, true);
+    ecran.style.opacity = "0.3";
+    setTimeout(() => {
+      g.cible.click();
+      ecran.style.transition = indic.style.transition = "none";
+      ecran.style.transform = ecran.style.opacity = "";
+      indic.style.opacity = "0";
+      document.documentElement.classList.remove("glisse-retour");
+    }, 150);
+  }
+  document.addEventListener("touchend", finGeste, { passive: true });
+  document.addEventListener("touchcancel", () => { if (geste) { geste = { ...geste, dx: 0 }; finGeste(); } }, { passive: true });
+
   async function chargerDonnees() {
     etat.profil = await DB.lireProfil();
     if (etat.profil) [etat.pesees, etat.seances, etat.activites, etat.sante] = await Promise.all([DB.listerPesees(), DB.listerSeances(), chargerActivites(), chargerSante()]);
