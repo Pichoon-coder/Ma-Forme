@@ -16,6 +16,13 @@
     const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
     let user = null;
     const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+    // colonne « unite » (ml pour les liquides) : si installation.sql n'a pas encore été relancé,
+    // on enregistre sans elle plutôt que de bloquer l'ajout
+    async function sansUnite(envoi, x) {
+      const r = await envoi(x);
+      if (r.error && /unite/.test(r.error.message || "") && "unite" in x) { const { unite, ...y } = x; return ok(await envoi(y)); }
+      return ok(r);
+    }
 
     return {
       modeDemo: false,
@@ -68,7 +75,7 @@
         ]);
         return { entrees: ok(e), activites: ok(a) };
       },
-      async ajouterEntree(x) { return ok(await sb.from("repas_entrees").insert({ ...x, user_id: user.id }).select().single()); },
+      async ajouterEntree(x) { return sansUnite((y) => sb.from("repas_entrees").insert({ ...y, user_id: user.id }).select().single(), x); },
       // --- Menus de la semaine (une ligne par semaine, repérée par son lundi)
       async lireMenu(lundi) { const d = ok(await sb.from("menus_semaine").select("contenu").eq("user_id", user.id).eq("lundi", lundi).maybeSingle()); return d?.contenu || null; },
       async enregistrerMenu(lundi, contenu) { ok(await sb.from("menus_semaine").upsert({ user_id: user.id, lundi, contenu, maj: new Date().toISOString() }, { onConflict: "user_id,lundi" })); },
@@ -82,7 +89,7 @@
         return ok(await sb.from("repas_entrees").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(150));
       },
       async listerFavoris() { return ok(await sb.from("aliments_favoris").select("*").eq("user_id", user.id).order("nom")); },
-      async ajouterFavori(f) { return ok(await sb.from("aliments_favoris").upsert({ ...f, user_id: user.id }, { onConflict: "user_id,cle" }).select().single()); },
+      async ajouterFavori(f) { return sansUnite((y) => sb.from("aliments_favoris").upsert({ ...y, user_id: user.id }, { onConflict: "user_id,cle" }).select().single(), f); },
       async supprimerFavori(cle) { ok(await sb.from("aliments_favoris").delete().eq("user_id", user.id).eq("cle", cle)); },
       async listerSante(depuis) { return ok(await sb.from("sante_jour").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
       async listerActivites(depuis) { return ok(await sb.from("activites").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },

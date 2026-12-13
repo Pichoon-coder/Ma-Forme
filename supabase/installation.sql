@@ -311,3 +311,7 @@ drop policy if exists "tickets perso" on public.tickets;
 create policy "tickets perso" on public.tickets for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.tickets to authenticated;
 grant all on public.tickets to service_role;
+
+-- Unité des aliments du journal et des favoris : « ml » pour les liquides (vide = grammes)
+alter table public.repas_entrees add column if not exists unite text;
+alter table public.aliments_favoris add column if not exists unite text;
