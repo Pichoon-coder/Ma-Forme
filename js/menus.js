@@ -771,7 +771,7 @@
           <div class="ligne" style="margin-top:8px;gap:6px">
             <button class="puce-btn" data-rempl="${t}" ${m.verrou ? "disabled" : ""}>${I("refresh", 16)} Changer</button>
             <button class="puce-btn ${m.verrou ? "actif" : ""}" data-verrou="${t}">${I("lock", 16)} ${m.verrou ? "Gardé" : "Garder"}</button>
-            ${passe ? `<button class="puce-btn ${m.mange ? "actif" : ""}" data-mange="${t}" ${m.mange ? "disabled" : ""}>${I("check", 16)} ${m.mange ? "Noté" : "Mangé"}</button>` : ""}
+            ${passe ? m.mange ? `<button class="puce-btn actif" data-annuler="${t}" title="Annuler : retirer du journal">${I("check", 16)} Noté ${I("x", 14)}</button>` : `<button class="puce-btn" data-mange="${t}">${I("check", 16)} Mangé</button>` : ""}
           </div>
           ${boutonsNote(r.id, t)}
         </div>`;
@@ -809,6 +809,7 @@
     $$("[data-verrou]").forEach((b) => (b.onclick = async () => { const m = plan.jours[sem.jour][b.dataset.verrou]; m.verrou = !m.verrou; await sauver(); dessinerSemaine(); }));
     $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
     $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
+    $$("[data-annuler]").forEach((b) => (b.onclick = () => annulerMange(sem.jour, b.dataset.annuler)));
     $$("[data-note]").forEach((b) => (b.onclick = () => { const [n, t] = b.dataset.note.split(":"); noter(sem.jour, t, Number(n)); }));
     $("#maj-midis") && ($("#maj-midis").onclick = async () => {
       const n = adapterMidis(sem.plan, prefs(), A().aujourdhui());
@@ -988,29 +989,70 @@
     const c = (x) => Math.round((x / v.g) * 1000) / 10;   // pour 100 g
     const a1 = (x) => Math.round(x * 10) / 10;
     try {
-      await DB.ajouterEntree({
+      const ids = [];
+      const e0 = await DB.ajouterEntree({
         date, repas: type, source: "recette", code: r.id, nom: r.nom, quantite_g: Math.round(v.g),
         kcal: Math.round(v.kcal), proteines: a1(v.proteines), glucides: a1(v.glucides), lipides: a1(v.lipides),
         kcal100: c(v.kcal), prot100: c(v.proteines), gluc100: c(v.glucides), lip100: c(v.lipides), portion_g: Math.round(v.g), portion_label: "1 portion",
       });
+      if (e0?.id) ids.push(e0.id);
       // fruit et laitage : une ligne chacun dans le journal
       let total = v.kcal;
       for (const [id, l] of [[m.fruit, FRUITS], [m.laitage, LAITAGES]]) {
         if (!id || !l[id]) continue;
         const [g, lib] = l[id], x = nutriAliment(id, g), al = x.al;
         total += x.kcal;
-        await DB.ajouterEntree({
+        const e1 = await DB.ajouterEntree({
           date, repas: type, source: "ciqual", code: String(RC().INGREDIENTS[id][1]), nom: lib.replace(/^\d+ (part de )?/, "").replace(/ \(.*\)$/, "").replace(/^./, (ch) => ch.toUpperCase()), quantite_g: g,
           kcal: Math.round(x.kcal), proteines: a1(x.proteines), glucides: a1(x.glucides), lipides: a1(x.lipides),
           kcal100: al.kcal100 || 0, prot100: al.prot100 || 0, gluc100: al.gluc100 || 0, lip100: al.lip100 || 0, portion_g: g, portion_label: lib,
         });
+        if (e1?.id) ids.push(e1.id);
       }
       m.mange = true;
+      m.entrees = ids;   // pour pouvoir annuler
       await sauver();
       toast(`Ajouté au journal : ${Math.round(total)} kcal`);
       if (apres) return true;
       sem.detail ? ecranRecette() : dessinerSemaine();
     } catch (e) { toast("Erreur : " + e.message, 5000); return false; }
+  }
+
+  // Annule « J'ai mangé ça » : retire les lignes ajoutées au journal et remet le plat « à manger »
+  async function annulerMange(date, type) {
+    const { DB, toast } = A();
+    const m = sem.plan?.jours?.[date]?.[type];
+    if (!m?.mange) return;
+    if (!confirm("Retirer ce repas du journal ? Le plat redeviendra « à manger ».")) return;
+    try {
+      let ids = m.entrees || [];
+      if (!ids.length) {
+        // repas noté avant cette version : on retrouve les lignes dans le journal du jour
+        const { entrees } = await DB.journal(date);
+        const codes = [m.fruit, m.laitage].filter((id) => id && RC().INGREDIENTS[id]).map((id) => String(RC().INGREDIENTS[id][1]));
+        const duRepas = entrees.filter((e) => e.repas === type).reverse();   // les plus récentes d'abord
+        const plat = duRepas.find((e) => e.source === "recette" && e.code === m.r);
+        ids = plat ? [plat.id] : [];
+        for (const c of codes) { const x = duRepas.find((e) => e.source === "ciqual" && String(e.code) === c && !ids.includes(e.id)); if (x) ids.push(x.id); }
+      }
+      for (const id of ids) await DB.supprimerEntree(id);
+      m.mange = undefined; m.entrees = undefined;
+      await sauver();
+      toast(ids.length ? "Retiré du journal" : "Plat remis « à manger »");
+      sem.detail ? ecranRecette() : dessinerSemaine();
+    } catch (e) { toast("Erreur : " + e.message, 5000); }
+  }
+
+  // Le plat a été supprimé à la main dans le journal : il redevient « à manger »
+  async function entreeRetiree(e) {
+    try {
+      if (!e || e.source !== "recette" || !dispo() || !prefs()) return;
+      const plan = await chargerPlan(e.date);
+      const m = plan?.jours?.[e.date]?.[e.repas];
+      if (!m?.mange || m.r !== e.code) return;
+      m.mange = undefined; m.entrees = undefined;
+      await sauverSilencieux(sem.lundi, plan);
+    } catch (err) { /* sans gravité */ }
   }
 
   // Quantité lisible : 2 œufs, 200 ml, 150 g
@@ -1055,10 +1097,11 @@
       ${m.reste ? "" : `<div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol></div>`}
       <div class="carte"><h3 style="margin-top:0">Ce plat te plaît ?</h3>${boutonsNote(r.id, type).replace('style="margin-top:6px;gap:6px"', 'style="gap:6px"')}
         <p class="doux" style="margin-bottom:0">Les plats aimés reviennent plus souvent. Ceux que tu n'aimes pas ne sont plus proposés.</p></div>
-      ${date <= aujourdhui() ? `<button class="bouton" id="mange" ${m.mange ? "disabled" : ""}>${I("check", 18)} ${m.mange ? "Déjà noté dans le journal" : "J'ai mangé ça (ajouter au journal)"}</button>` : ""}
+      ${date <= aujourdhui() ? m.mange ? `<p class="doux" style="margin:0 4px 6px">${I("check", 16)} Déjà noté dans le journal.</p><button class="bouton secondaire" id="annuler-mange">${I("arrow-back-up", 18)} Annuler (je ne l'ai pas mangé)</button>` : `<button class="bouton" id="mange">${I("check", 18)} J'ai mangé ça (ajouter au journal)</button>` : ""}
       <p class="doux" style="margin:8px 4px">Calories calculées avec la table Ciqual de l'Anses, pour des quantités crues.</p>`;
     $("#retour").onclick = () => { sem.detail = null; dessinerSemaine(); window.scrollTo(0, 0); };
     $("#mange") && ($("#mange").onclick = () => noterMange(date, type));
+    $("#annuler-mange") && ($("#annuler-mange").onclick = () => annulerMange(date, type));
     A().$$("[data-note]").forEach((b) => (b.onclick = () => noter(date, type, Number(b.dataset.note.split(":")[0]))));
     window.scrollTo(0, 0);
   }
@@ -1102,5 +1145,5 @@
     if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
   }
 
-  window.EcranMenus = { placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  window.EcranMenus = { placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, entreeRetiree, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();

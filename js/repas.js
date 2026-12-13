@@ -272,7 +272,10 @@
     }));
     $$("[data-suppr-entree]").forEach((b) => (b.onclick = async () => {
       if (!confirm("Retirer cet aliment ?")) return;
-      await A().DB.supprimerEntree(b.dataset.supprEntree); afficher();
+      const e = d.entrees.find((x) => String(x.id) === b.dataset.supprEntree);
+      await A().DB.supprimerEntree(b.dataset.supprEntree);
+      if (e?.source === "recette") await window.EcranMenus?.entreeRetiree?.(e);
+      afficher();
     }));
     $$("[data-suppr-act]").forEach((b) => (b.onclick = async () => { await A().DB.supprimerActivite(b.dataset.supprAct); await A().rafraichirActivites(); afficher(); }));
     A().$("#f-act").onsubmit = async (e) => {
