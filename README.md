@@ -127,10 +127,13 @@ que la fonction « rappels » soit installée (étape 4).
    **Raccourcis**. Il envoie, en **POST** et en **JSON** :
    ```json
    {"action":"sante","cle":"TA_CLÉ","date":"2026-12-08",
-    "pas_montre":7200,"pas_iphone":8100,"minutes":35,"kcal":420}
+    "pas":8100,"minutes":35,"kcal":420}
    ```
-   Bascule garde le plus grand des deux nombres de pas (pour compter même sans la montre).
-   Les autres appareils peuvent envoyer directement `"pas"` à la place.
+   Les pas sont lus avec **Regrouper par › Jour** et sans filtre Source : l'app Santé
+   fusionne alors la montre et l'iPhone sans compter deux fois (la source en tête de liste
+   dans Santé › Pas › Sources gagne). Une simple somme des échantillons, elle, additionne
+   les deux et double les pas. Les anciens champs `pas_montre` / `pas_iphone` restent
+   acceptés (Bascule garde le plus grand).
 3. Lance le raccourci une fois et autorise l'accès à Santé. La notification de confirmation
    affiche « Bascule : … pas, … min d'exercice, … kcal actives enregistrés ».
 4. Pour l'automatiser : Raccourcis → **Automatisation** → **+** → **Heure de la journée**
