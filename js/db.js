@@ -8,6 +8,11 @@
 (function () {
   const C = window.APP_CONFIG;
   const modeDemo = !C.SUPABASE_URL || !C.SUPABASE_ANON_KEY;
+  // pas du jour = pas envoyés par la montre (pas_montre) + pas ajoutés à la main
+  const totalPas = (x) => {
+    const montre = x.pas == null ? null : Number(x.pas), ajoutes = Number(x.pas_ajoutes || 0);
+    return { ...x, pas_montre: montre, pas_ajoutes: ajoutes, pas: montre == null && !ajoutes ? null : (montre || 0) + ajoutes };
+  };
 
   // ------------------------------------------------------------------
   //  MODE SUPABASE
@@ -91,7 +96,19 @@
       async listerFavoris() { return ok(await sb.from("aliments_favoris").select("*").eq("user_id", user.id).order("nom")); },
       async ajouterFavori(f) { return sansUnite((y) => sb.from("aliments_favoris").upsert({ ...y, user_id: user.id }, { onConflict: "user_id,cle" }).select().single(), f); },
       async supprimerFavori(cle) { ok(await sb.from("aliments_favoris").delete().eq("user_id", user.id).eq("cle", cle)); },
-      async listerSante(depuis) { return ok(await sb.from("sante_jour").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
+      async listerSante(depuis) { return ok(await sb.from("sante_jour").select("*").eq("user_id", user.id).gte("date", depuis).order("date")).map(totalPas); },
+      // Pas ajoutés à la main : colonne à part, que les envois de la montre n'écrasent pas
+      async ajouterPas(date, n) {
+        try {
+          const r = ok(await sb.from("sante_jour").select("pas_ajoutes").eq("user_id", user.id).eq("date", date).maybeSingle());
+          const v = Math.max(0, Number(r?.pas_ajoutes || 0) + n);
+          ok(await sb.from("sante_jour").upsert({ user_id: user.id, date, pas_ajoutes: v }, { onConflict: "user_id,date" }));
+          return v;
+        } catch (e) {
+          if (/pas_ajoutes/.test(e.message)) throw new Error("Relance supabase/installation.sql dans Supabase (SQL Editor) pour pouvoir ajouter des pas.");
+          throw e;
+        }
+      },
       async listerActivites(depuis) { return ok(await sb.from("activites").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
       async ajouterActivite(x) { return ok(await sb.from("activites").insert({ ...x, user_id: user.id }).select().single()); },
       async supprimerActivite(id) { ok(await sb.from("activites").delete().eq("id", id)); },
@@ -203,7 +220,13 @@
       async listerFavoris() { return (donnees().donnees[user.id].favoris || []).slice().sort((a, b) => a.nom.localeCompare(b.nom)); },
       async ajouterFavori(f) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== f.cle); d.favoris.push({ ...f, id: uid() }); ecrire(db); return f; },
       async supprimerFavori(cle) { const db = donnees(); const d = db.donnees[user.id]; d.favoris = (d.favoris || []).filter((x) => x.cle !== cle); ecrire(db); },
-      async listerSante(depuis) { return (donnees().donnees[user.id].sante || []).filter((x) => x.date >= depuis); },
+      async listerSante(depuis) { return (donnees().donnees[user.id].sante || []).filter((x) => x.date >= depuis).map(totalPas); },
+      async ajouterPas(date, n) {
+        const db = donnees(); const d = db.donnees[user.id]; d.sante ||= [];
+        let r = d.sante.find((x) => x.date === date);
+        if (!r) { r = { date, pas: null }; d.sante.push(r); d.sante.sort((a, b) => a.date.localeCompare(b.date)); }
+        r.pas_ajoutes = Math.max(0, Number(r.pas_ajoutes || 0) + n); ecrire(db); return r.pas_ajoutes;
+      },
       async listerActivites(depuis) { return (donnees().donnees[user.id].activites || []).filter((x) => x.date >= depuis); },
       async ajouterActivite(x) { const db = donnees(); const d = db.donnees[user.id]; d.activites ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.activites.push(e); ecrire(db); return e; },
       async supprimerActivite(id) { const db = donnees(); const d = db.donnees[user.id]; d.activites = (d.activites || []).filter((x) => x.id !== id); ecrire(db); },
