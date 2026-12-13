@@ -1520,7 +1520,7 @@
       ${p.cle_sante ? `<div class="carte">
         <h3 class="titre-ico">${I("inbox")} Dernières données reçues</h3>
         ${derniers.length ? `<div class="tableau"><table><thead><tr><th>Jour</th><th>Pas</th><th>Exercice</th><th>Actives</th></tr></thead><tbody>
-          ${derniers.map((d) => `<tr><td>${dateFr(d.date, { weekday: "short", day: "numeric", month: "short" })}</td><td>${(d.pas ?? 0).toLocaleString("fr-FR")}</td><td>${d.minutes_exercice ?? 0} min</td><td>${d.kcal_actives ?? 0} kcal</td></tr>`).join("")}
+          ${derniers.map((d) => `<tr><td>${dateFr(d.date, { weekday: "short", day: "numeric", month: "short" })}</td><td>${(d.pas ?? 0).toLocaleString("fr-FR")}${d.pas_ajoutes ? `<br><span class="doux">dont ${d.pas_ajoutes.toLocaleString("fr-FR")} à la main</span>` : ""}</td><td>${d.minutes_exercice ?? 0} min</td><td>${d.kcal_actives ?? 0} kcal</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="doux">Rien reçu pour l'instant. Crée le raccourci (guide ci-dessous) puis lance-le une fois.</p>`}
       </div>
       <div class="carte">

@@ -315,3 +315,6 @@ grant all on public.tickets to service_role;
 -- Unité des aliments du journal et des favoris : « ml » pour les liquides (vide = grammes)
 alter table public.repas_entrees add column if not exists unite text;
 alter table public.aliments_favoris add column if not exists unite text;
+
+-- Pas ajoutés à la main dans l'appli (s'ajoutent à ceux de la montre, jamais écrasés par ses envois)
+alter table public.sante_jour add column if not exists pas_ajoutes integer default 0;

@@ -33,6 +33,7 @@
         <button data-choix="aliment"><span class="ico-tuile t-orange">${I("search", 22)}</span>Aliment</button>
         <button data-choix="scan"><span class="ico-tuile t-orange">${I("barcode", 22)}</span>Code-barres</button>
         <button data-choix="activite"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Activité</button>
+        <button data-choix="pas"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Pas</button>
         <button data-choix="seance"><span class="ico-tuile t-indigo">${I("barbell", 22)}</span>Séance du jour</button>
         <button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${p.cle_sante ? "Synchro montre" : "Relier la montre"}</button>
       </div>`);
@@ -40,6 +41,7 @@
     q('[data-choix="aliment"]').onclick = () => aliment();
     q('[data-choix="scan"]').onclick = () => aliment(null, true);
     q('[data-choix="activite"]').onclick = activite;
+    q('[data-choix="pas"]').onclick = () => pas();
     q('[data-choix="seance"]').onclick = () => aller("#sport");
     q('[data-choix="montre"]').onclick = () => { fermer(); if (p.cle_sante) location.href = LIEN_SYNCHRO; else location.hash = "#profil-montre"; };
 
@@ -128,6 +130,43 @@
     };
   }
 
+  // ---------------- Pas faits sans la montre (ajout à la main) ----------------
+  function pas(jour) {
+    const { etat, aujourdhui, ajouterJours, dateFr, DB, toast, rafraichirActivites } = A();
+    const auj = aujourdhui(), date = jour || auj;
+    const s = (etat.sante || []).find((x) => x.date === date) || {};
+    const fr = (n) => Number(n || 0).toLocaleString("fr-FR");
+    ouvrir(`<h2>Ajouter des pas</h2><div class="doux">Des pas faits sans ta montre (par exemple avec l'iPhone seul). Ils s'ajoutent à ceux de la montre et ne sont pas effacés par la synchro.</div>
+      <form id="f-pas">
+        <label>Jour</label>
+        <input type="date" name="date" value="${date}" max="${auj}" min="${ajouterJours(auj, -60)}" required>
+        <p class="doux" style="margin:8px 0 0">${dateFr(date, { weekday: "long", day: "numeric", month: "long" })} : montre <b>${fr(s.pas_montre)}</b> · ajoutés à la main <b>${fr(s.pas_ajoutes)}</b> · total <b>${fr(s.pas)}</b></p>
+        <label>Pas à ajouter</label>
+        <input name="n" type="number" min="1" max="100000" step="1" inputmode="numeric" required placeholder="ex. 4500">
+        <button class="bouton">Ajouter</button>
+        ${s.pas_ajoutes ? `<button type="button" class="bouton secondaire" id="pas-zero">Retirer les ${fr(s.pas_ajoutes)} pas ajoutés</button>` : ""}
+        <button type="button" class="bouton secondaire" id="annuler">Annuler</button>
+      </form>`);
+    q("#annuler").onclick = fermer;
+    q("[name=date]").onchange = (e) => { if (e.target.value) pas(e.target.value); };
+    setTimeout(() => q("[name=n]")?.focus(), 250);
+    const enregistrer = async (n, message) => {
+      try {
+        await DB.ajouterPas(q("[name=date]").value || date, n);
+        await rafraichirActivites();
+        fermer();
+        toast(message);
+        A().router();
+      } catch (err) { toast("Erreur : " + err.message, 6000); }
+    };
+    q("#pas-zero") && (q("#pas-zero").onclick = () => enregistrer(-s.pas_ajoutes, "Pas ajoutés retirés"));
+    q("#f-pas").onsubmit = (e) => {
+      e.preventDefault();
+      const n = Math.round(Number(new FormData(e.target).get("n")));
+      if (n > 0) enregistrer(n, `${fr(n)} pas ajoutés`);
+    };
+  }
+
   document.getElementById("bouton-plus").addEventListener("click", menu);
-  window.Ajout = { menu, fermer, pesee, aliment, activite };
+  window.Ajout = { menu, fermer, pesee, aliment, activite, pas };
 })();
