@@ -1466,12 +1466,12 @@
       <h3 class="titre-ico">${I("device-mobile")} Autres téléphones et montres</h3>
       <p class="doux" style="margin-top:0">Quel que soit l'appareil, le principe est le même : une appli d'automatisation lit tes données santé du jour et les envoie à l'<b>adresse d'envoi</b> ci-dessus, en <b>POST</b> et au format <b>JSON</b>, avec ta clé :</p>
       <pre class="code">${esc(json)}</pre>
-      <p class="doux">Seuls <code>action</code> et <code>cle</code> sont obligatoires. <code>date</code> au format AAAA-MM-JJ (aujourd'hui si absent). Hors iPhone, envoie le total dans <code>pas</code>. Un nouvel envoi remplace celui du même jour.</p>
+      <p class="doux">Seuls <code>action</code> et <code>cle</code> sont obligatoires. <code>date</code> au format AAAA-MM-JJ (aujourd'hui si absent). Envoie le total des pas dans <code>pas</code>. Un nouvel envoi remplace celui du même jour.</p>
       ${bloc("device-watch", "iPhone avec une autre montre (Garmin, Withings, Huawei, Zepp/Amazfit, Polar…)", `
         <ol class="guide">
           <li>Dans l'appli de ta montre, active la synchronisation avec l'<b>app Santé d'Apple</b> (souvent dans Réglages › Applis connectées ou Santé).</li>
           <li>Vérifie dans l'app Santé que tes pas arrivent bien, et regarde le nom de la source (ex. « Garmin Connect »).</li>
-          <li>Suis le guide iPhone ci-dessus : dans les filtres <b>Source</b>, choisis l'appli de ta montre au lieu de l'Apple Watch.</li>
+          <li>Suis le guide iPhone ci-dessus : mets l'appli de ta montre en tête des sources des <b>Pas</b> dans Santé, et choisis-la dans les filtres <b>Source</b> des minutes et de l'énergie.</li>
         </ol>
         <p class="doux">Certaines marques n'envoient pas les minutes d'exercice à Santé : la valeur sera alors 0, les pas et calories passeront quand même.</p>`)}
       ${bloc("device-mobile", "Android (Google Pixel, Samsung, Xiaomi, Oppo, OnePlus…)", `
@@ -1527,11 +1527,12 @@
         <h3 class="titre-ico">${I("tool")} Créer le raccourci « ${NOM_RACCOURCI} »</h3>
         <ol class="guide">
           <li>App <b>Raccourcis</b> › <b>+</b> › renomme-le exactement <b>${NOM_RACCOURCI}</b>.</li>
-          <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtres <b>Date de début</b> › <b>est aujourd'hui</b> et <b>Source</b> › <b>est</b> › ta montre. Puis <b>Calculer des statistiques</b> › <b>Somme</b>. Refais ces 2 actions avec <b>Source</b> › ton iPhone (Bascule garde le plus grand des deux, pour compter tes pas même sans la montre).</li>
+          <li>Dans l'app <b>Santé</b> : Parcourir › Activité › <b>Pas</b> › <b>Sources de données et accès</b> › <b>Modifier</b>, et mets l'appli de ta montre (ex. « Connect ») <b>tout en haut</b>. Quand la montre et l'iPhone comptent les mêmes pas, Santé ne garde ainsi que ceux de la montre.</li>
+          <li>Ajoute <b>Rechercher des échantillons de l'app Santé</b> : type <b>Pas</b>, filtre <b>Date de début</b> › <b>est aujourd'hui</b>, <b>sans filtre Source</b>. Touche <b>Afficher plus</b> et règle <b>Regrouper par</b> › <b>Jour</b> (indispensable : sans ce réglage, l'iPhone additionne les pas de la montre et ceux du téléphone, et tu as le double). Puis <b>Calculer des statistiques</b> › <b>Somme</b>. Vérifie une fois que le nombre obtenu est le même que dans l'app Santé › Pas.</li>
           <li>Pour <b>Minutes d'exercice</b> : <b>une seule</b> recherche, filtres <b>Date de début</b> › <b>est aujourd'hui</b> et <b>Source</b> › <b>est</b> › <b>ta montre</b> (important : sans ce filtre, les marches enregistrées aussi par Strava ou une autre app sont comptées deux fois), puis <b>Calculer des statistiques</b> › <b>Somme</b>. Fais pareil pour <b>Énergie active</b>.</li>
           <li>Ajoute <b>Date actuelle</b>, puis <b>Formater la date</b> › format <b>Personnalisé</b> : <code>yyyy-MM-dd</code>.</li>
           <li>Ajoute <b>Obtenir le contenu de l'URL</b> : colle l'adresse d'envoi, méthode <b>POST</b>, corps <b>JSON</b> avec les champs :
-            <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas_montre</code> et <code>pas_iphone</code> = les 2 sommes de pas · <code>minutes</code> et <code>kcal</code> = les sommes des minutes d'exercice et de l'énergie active.</li>
+            <br><code>action</code> = <code>sante</code> · <code>cle</code> = ta clé · <code>date</code> = la date formatée · <code>pas</code> = la somme des pas (si ton raccourci envoie encore <code>pas_montre</code> et <code>pas_iphone</code>, supprime ces 2 champs) · <code>minutes</code> et <code>kcal</code> = les sommes des minutes d'exercice et de l'énergie active.</li>
           <li>Optionnel : <b>Afficher la notification</b> avec le <b>Contenu de l'URL</b> pour voir la confirmation.</li>
           <li>Lance-le une fois et autorise l'accès à Santé.</li>
         </ol>
