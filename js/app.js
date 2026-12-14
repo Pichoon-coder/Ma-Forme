@@ -342,7 +342,7 @@
       }
     }
     const sante = (etat.sante || []).find((x) => x.date === auj);
-    const lienMontre = p.cle_sante ? LIEN_SYNCHRO : "#profil-montre";
+    const lienMontre = montreReliee(p) ? LIEN_SYNCHRO : "#profil-garmin";
     const objPas = C.objectifPas || OBJECTIF_PAS;
     const pts = s.pts, der = pts[pts.length - 1], avant = pts[pts.length - 2];
     const dPoids = avant ? der.poids - avant.poids : null;
@@ -354,10 +354,10 @@
       </a>
 
       <div class="grille">
-        <a class="carte carte-lien" href="${lienMontre}">
+        <a class="carte carte-lien" href="${lienMontre}"${montreReliee(p) ? " data-synchro" : ""}>
           <div class="ligne-ico"><div class="ico-tuile petite t-ciel">${I("walk", 20)}</div><div><div class="doux">Pas</div><b>${sante?.pas ? Number(sante.pas).toLocaleString("fr-FR") : "—"}</b></div></div>
           <div class="mini-barre"><div style="width:${Math.min(100, ((sante?.pas || 0) / objPas) * 100)}%"></div></div>
-          <div class="doux" style="margin-top:4px">${sante?.pas ? `objectif ${objPas.toLocaleString("fr-FR")}` : p.cle_sante ? "synchroniser la montre" : "relier ma montre"}</div>
+          <div class="doux" style="margin-top:4px">${sante?.pas ? `objectif ${objPas.toLocaleString("fr-FR")}` : montreReliee(p) ? "synchroniser la montre" : "relier ma montre"}</div>
         </a>
         <a class="carte carte-lien" href="#poids">
           <div class="ligne-ico"><div class="ico-tuile petite t-indigo">${I("scale", 20)}</div><div><div class="doux">Poids</div><b>${nb(s.actuel)} kg</b></div></div>
@@ -714,9 +714,9 @@
   function cartePas(jours, auj) {
     const p = etat.profil, obj = C.objectifPas || OBJECTIF_PAS;
     const pas = jours.map((j) => Number((etat.sante || []).find((x) => x.date === j)?.pas || 0));
-    const lien = p.cle_sante || p.garmin_relie ? `<a data-synchro href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-garmin">Relier ma montre</a>`;
+    const lien = montreReliee(p) ? `<a data-synchro href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-garmin">Relier ma montre</a>`;
     if (!pas.some(Boolean)) return `<div class="titre-section"><h2>Pas de la semaine</h2>${lien}</div>
-      <div class="carte doux">Aucun pas reçu cette semaine. ${p.cle_sante || p.garmin_relie ? "Lance la synchronisation de ta montre." : "Relie Garmin Connect ou l'app Santé de l'iPhone (Profil)."}</div>`;
+      <div class="carte doux">Aucun pas reçu cette semaine. ${montreReliee(p) ? "Lance la synchronisation de ta montre." : "Relie Garmin Connect ou l'app Santé de l'iPhone (Profil)."}</div>`;
     const max = Math.max(obj * 1.2, ...pas), yv = (v) => 128 - (v / max) * 108;
     const lettres = ["L", "M", "M", "J", "V", "S", "D"];
     const moy = pas.filter((v, i) => v && jours[i] <= auj);
@@ -813,7 +813,7 @@
         </form>`}
 
       ${date <= auj ? `<div class="carte">
-        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${p.cle_sante || p.garmin_relie ? `<a class="bouton petit secondaire" style="flex:none" data-synchro href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
+        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${montreReliee(p) ? `<a class="bouton petit secondaire" style="flex:none" data-synchro href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
         ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + ((m) => m ? `dont ${m.minutes} min comptées en plus de la séance et des séances libres` : "rien en plus : déjà couvert par tes saisies")(activitesRetenuesDu(date).find((x) => x.type === "montre")) : ""}${window.Garmin.details(a) ? " · " + window.Garmin.details(a) : ""}${a.source === "garmin" && a.type !== "montre" && !activitesRetenuesDu(date).some((x) => x.id === a.id) ? " · c'est ta séance du programme, pas comptée en plus" : ""}</div></div>
           ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
@@ -911,6 +911,9 @@
   // Raccourci iPhone qui envoie les données de l'app Santé
   const NOM_RACCOURCI = "Bascule Santé";
   const LIEN_SYNCHRO = "shortcuts://run-shortcut?name=" + encodeURIComponent(NOM_RACCOURCI);
+  // Raccourci Santé utilisable (clé créée et pas désactivé dans Profil › Montre & app Santé)
+  const santeActif = (p) => !!p?.cle_sante && p.raccourci_sante !== false;
+  const montreReliee = (p) => santeActif(p) || !!p?.garmin_relie;
 
   // Menu du profil : une page par thème
   const SECTIONS_PROFIL = [
@@ -922,6 +925,7 @@
     { id: "garmin", icone: "refresh", titre: "Garmin Connect", resume: (p) => p.garmin_relie ? `Relié · synchro ${p.garmin_synchro ? dateFr(p.garmin_synchro.slice(0, 10), { day: "numeric", month: "short" }) : "à venir"}` : "Non relié" },
     { id: "montre", icone: "device-watch", titre: "Montre & app Santé", resume: (p) => {
       if (!p.cle_sante) return "Non configurée";
+      if (p.raccourci_sante === false) return "Raccourci désactivé";
       const der = (etat.sante || []).slice(-1)[0];
       return der ? `Dernière synchro : ${dateFr(der.date, { day: "numeric", month: "short" })}` : "Clé créée · en attente de la 1re synchro";
     } },
@@ -1504,10 +1508,17 @@
     const dispo = DB.modeDemo || "cle_sante" in p;
     const url = (C.SUPABASE_URL || "https://<ton-projet>.supabase.co") + "/functions/v1/rappels";
     const derniers = (etat.sante || []).slice(-7).reverse();
+    const coupe = !!p.cle_sante && p.raccourci_sante === false;
     ecran.innerHTML = `
       <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div>
       <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
-      ${!dispo ? `<div class="alerte">Relance le script <b>supabase/installation.sql</b> dans Supabase (SQL Editor) pour activer cette page.</div>` : `
+      ${!dispo ? `<div class="alerte">Relance le script <b>supabase/installation.sql</b> dans Supabase (SQL Editor) pour activer cette page.</div>` : coupe ? `
+      <div class="carte">
+        <h3 class="titre-ico" style="margin-top:0">${I("ban")} Raccourci Santé désactivé</h3>
+        <p>Bascule n'ouvre plus le raccourci et refuse ce qu'il envoie${p.garmin_relie ? " : tes données arrivent par Garmin Connect" : ""}.</p>
+        <p class="doux">Sur l'iPhone, supprime aussi les automatisations : app <b>Raccourcis</b> › <b>Automatisation</b> › glisse vers la gauche chaque ligne « ${NOM_RACCOURCI} » › <b>Supprimer</b>. Tu peux garder le raccourci lui-même, au cas où.</p>
+        <button class="bouton secondaire" id="raccourci-on" type="button">${I("refresh", 18)} Réactiver le raccourci Santé</button>
+      </div>` : `
       <div class="carte">
         ${p.garmin_relie ? `<p class="doux" style="margin-top:0">${I("circle-check", 16)} Garmin Connect est relié : il l'emporte sur ce raccourci, qui reste en secours.</p>` : `<p class="doux" style="margin-top:0">Tu as une montre Garmin ? Plus simple : <a href="#profil-garmin">relie Garmin Connect</a> (synchro directe, sans raccourci).</p>`}
         <p style="margin-top:0">Ta montre envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone. Pour Android, les autres montres ou un ordinateur, vois le guide plus bas.</p>
@@ -1517,7 +1528,8 @@
           <label>Adresse d'envoi</label>
           <div class="ligne"><input id="url-sante" readonly value="${esc(url)}"><button class="bouton petit" type="button" data-copier="url-sante" style="flex:none">Copier</button></div>
           <a class="bouton" href="${LIEN_SYNCHRO}">${I("refresh", 18)} Lancer la synchronisation</a>
-          <button class="lien" id="nouvelle-cle" type="button">Créer une nouvelle clé (l'ancienne ne marchera plus)</button>`
+          <button class="lien" id="nouvelle-cle" type="button">Créer une nouvelle clé (l'ancienne ne marchera plus)</button>
+          <button class="lien" id="raccourci-off" type="button">Désactiver le raccourci Santé (je n'en ai plus besoin)</button>`
         : `<button class="bouton" id="creer-cle" type="button">${I("key", 18)} Créer ma clé personnelle</button>`}
       </div>
       ${p.cle_sante ? `<div class="carte">
@@ -1550,6 +1562,12 @@
       catch (err) { toast("Erreur : " + err.message, 5000); }
     };
     $("#creer-cle") && ($("#creer-cle").onclick = creer);
+    const basculer = async (actif) => {
+      try { etat.profil = await DB.enregistrerProfil({ raccourci_sante: actif }); toast(actif ? "Raccourci Santé réactivé" : "Raccourci Santé désactivé"); pageMontre(etat.profil, sct); }
+      catch (err) { toast("Erreur : " + err.message, 5000); }
+    };
+    $("#raccourci-off") && ($("#raccourci-off").onclick = () => { if (confirm("Désactiver le raccourci Santé ? Bascule ne l'ouvrira plus et refusera ses envois. Tu pourras le réactiver ici.")) basculer(false); });
+    $("#raccourci-on") && ($("#raccourci-on").onclick = () => basculer(true));
     $("#nouvelle-cle") && ($("#nouvelle-cle").onclick = () => { if (confirm("Créer une nouvelle clé ? Il faudra la recoller dans le raccourci.")) creer(); });
     $$("[data-copier]").forEach((b) => (b.onclick = async () => {
       const champ = document.getElementById(b.dataset.copier);
@@ -1559,7 +1577,7 @@
   }
 
   // Outils partagés avec l'écran Repas (js/repas.js)
-  window.AppAPI = { boutonEnregistrer, restaurerDefil, lundiDe, joursEntre, points, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO };
+  window.AppAPI = { boutonEnregistrer, restaurerDefil, lundiDe, joursEntre, points, etat, ecran, $, $$, esc, nb, aujourdhui, dateFr, ajouterJours, toast, router, stats, DB, P, C, rafraichirActivites, LIEN_SYNCHRO, santeActif, montreReliee };
   // Retour dans l'appli (par ex. après la synchro de la montre) : on recharge les activités
   let dernierRetour = 0;
   document.addEventListener("visibilitychange", async () => {

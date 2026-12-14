@@ -136,6 +136,9 @@ async function importSante(c: Record<string, unknown>) {
   const { data: p, error } = await sb.from("profils").select("id, prenom, fuseau").eq("cle_sante", cle).maybeSingle();
   if (error) throw new Error("Lecture du profil impossible : " + error.message);
   if (!p) return json({ ok: false, message: "Clé Bascule inconnue : copie-la à nouveau depuis le profil." }, 401);
+  // raccourci désactivé dans Profil › Montre & app Santé (ex. Garmin Connect relié à la place)
+  const { data: r } = await sb.from("profils").select("raccourci_sante").eq("id", p.id).maybeSingle();
+  if (r?.raccourci_sante === false) return json({ ok: false, message: "Bascule : le raccourci Santé est désactivé (Profil › Montre & app Santé). Supprime ses automatisations dans l'app Raccourcis." });
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(c.date || "")) ? String(c.date) : maintenantLocal(p.fuseau).date;
   // le raccourci iPhone envoie 2 sommes de pas (montre et iPhone) : on garde la plus grande
   const pas = c.pas != null && c.pas !== "" ? nombre(c.pas) : Math.max(nombre(c.pas_montre) ?? 0, nombre(c.pas_iphone) ?? 0);

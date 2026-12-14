@@ -42,7 +42,8 @@
       const kSeance = seance ? K().kcalSeance(seance, obj.mb) : 0;
       const retenues = K().activitesRetenues(acts.filter((a) => a.date === j), seance?.duree_min);
       const kActs = retenues.reduce((t, a) => t + K().kcalDe(a, obj.mb), 0);
-      const sportReel = kSeance + kActs;
+      const montre = K().journeeMontre(sante.find((x) => x.date === j), p, obj.mb);
+      const sportReel = Math.max(kSeance + kActs, montre?.surplus || 0);   // le plus grand, jamais la somme
       const sport = Math.round(sportReel * part);         // part du sport comptée (réglage du profil)
       const entrees = repas ? repas.filter((r) => r.date === j) : [];
       const mange = entrees.length ? entrees.reduce((t, r) => t + Number(r.kcal || 0), 0) : null;

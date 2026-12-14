@@ -162,11 +162,14 @@
     const ignorees = j.activites.filter((a) => !acts.some((x) => x.id === a.id));
     const sante = (etat.sante || []).find((x) => x.date === date);
     const mange = j.entrees.reduce((t, e) => t + Number(e.kcal || 0), 0);
-    const bruleReel = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
+    const sportSeances = kcalSeance + acts.reduce((t, a) => t + a.kcal, 0);
+    const montre = K().journeeMontre(sante, etat.profil, mb);
+    const parMontre = !!montre && montre.surplus > sportSeances;   // la journée de la montre dépasse les séances
+    const bruleReel = parMontre ? montre.surplus : sportSeances;
     const part = K().partSport(etat.profil);
     const brule = Math.round(bruleReel * part);
     const macros = ["proteines", "glucides", "lipides"].map((k) => j.entrees.reduce((t, e) => t + Number(e[k] || 0), 0));
-    return { ...j, activites: acts, ignorees, sante, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb, bruleReel, part };
+    return { ...j, activites: acts, ignorees, sante, seance, kcalSeance, mange, brule, objectif: obj, budget: obj.valeur + brule, restant: obj.valeur + brule - mange, macros, mb, bruleReel, part, montre, parMontre, sportSeances };
   }
 
   // ================================================================
@@ -245,8 +248,10 @@
             ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
         ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (${a.source === "garmin" && a.type !== "montre" ? "c'est ta séance du programme" : "déjà couvert"})</div></div>
             ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
-        ${d.sante ? `<p class="doux" style="margin:8px 0 0">${I("device-watch", 16)} Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
-        ${A().etat.profil.cle_sante || A().etat.profil.garmin_relie ? `<a class="bouton petit secondaire" data-synchro href="${A().LIEN_SYNCHRO}" style="margin-top:8px">${I("refresh", 18)} Synchroniser ma montre</a>` : ""}
+        ${d.montre ? `<div class="entree"><div style="flex:1"><div>${I("device-watch", 16)} Journée mesurée par la montre</div><div class="doux">${kcalFmt(d.montre.kcal)} kcal actives − ${kcalFmt(d.montre.prevu)} déjà prévues dans ton objectif = <b>${kcalFmt(d.montre.surplus)} kcal en plus</b><br>${d.parMontre ? `C'est ce chiffre qui est compté : il dépasse tes séances (${kcalFmt(d.sportSeances)} kcal) et les inclut déjà.` : `Tes séances (${kcalFmt(d.sportSeances)} kcal) comptent davantage : on garde leur total, sans additionner.`}</div></div></div>
+        <p class="doux" style="margin:4px 0 0">${(d.sante.pas ?? 0).toLocaleString("fr-FR")} pas · ${d.sante.minutes_exercice ?? 0} min intensives</p>`
+        : d.sante ? `<p class="doux" style="margin:8px 0 0">${I("device-watch", 16)} Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
+        ${A().montreReliee(A().etat.profil) ? `<a class="bouton petit secondaire" data-synchro href="${A().LIEN_SYNCHRO}" style="margin-top:8px">${I("refresh", 18)} Synchroniser ma montre</a>` : ""}
         <form id="f-act" style="margin-top:10px">
           <label>Ajouter une activité</label>
           <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
