@@ -41,7 +41,7 @@
       const seance = etat.seances.find((x) => x.date === j && x.terminee);
       const kSeance = seance ? K().kcalSeance(seance, obj.mb) : 0;
       const retenues = K().activitesRetenues(acts.filter((a) => a.date === j), seance?.duree_min);
-      const kActs = retenues.reduce((t, a) => t + K().kcalActivite(Number(a.met), Number(a.minutes), obj.mb), 0);
+      const kActs = retenues.reduce((t, a) => t + K().kcalDe(a, obj.mb), 0);
       const sportReel = kSeance + kActs;
       const sport = Math.round(sportReel * part);         // part du sport comptée (réglage du profil)
       const entrees = repas ? repas.filter((r) => r.date === j) : [];

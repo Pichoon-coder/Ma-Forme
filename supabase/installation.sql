@@ -318,3 +318,55 @@ alter table public.aliments_favoris add column if not exists unite text;
 
 -- Pas ajoutés à la main dans l'appli (s'ajoutent à ceux de la montre, jamais écrasés par ses envois)
 alter table public.sante_jour add column if not exists pas_ajoutes integer default 0;
+
+-- #####################################################################
+--  Garmin Connect (fonction « garmin ») : import des activités et des
+--  totaux du jour, bouton « Synchroniser maintenant » + chaque soir 23 h 59
+-- #####################################################################
+
+-- Accès Garmin de chaque personne (jetons seulement, JAMAIS le mot de passe).
+-- Aucune règle d'accès = illisible depuis l'appli, seule la fonction y touche.
+create table if not exists public.garmin_comptes (
+  user_id uuid primary key references auth.users on delete cascade,
+  jeton_acces text,
+  jeton_renouv text,
+  client_id text,
+  nom_garmin text,
+  mfa_etat jsonb,
+  relie_le timestamptz,
+  derniere_synchro timestamptz,
+  erreur text
+);
+alter table public.garmin_comptes enable row level security;
+revoke all on public.garmin_comptes from anon, authenticated;
+grant all on public.garmin_comptes to service_role;
+
+-- Ce que l'appli peut afficher (relié ou non, dernière synchro, message)
+alter table public.profils
+  add column if not exists garmin_relie boolean default false,
+  add column if not exists garmin_synchro timestamptz,
+  add column if not exists garmin_message text;
+
+-- Détails des activités venues de Garmin
+alter table public.activites
+  add column if not exists kcal integer,
+  add column if not exists distance_m integer,
+  add column if not exists fc_moy integer,
+  add column if not exists fc_max integer,
+  add column if not exists heure text;
+
+-- Origine des totaux du jour : 'garmin' l'emporte sur le raccourci Santé
+alter table public.sante_jour add column if not exists source text;
+
+-- Synchro automatique à 23 h 59 heure de Paris (21 h 59 et 22 h 59 UTC :
+-- la fonction ne garde que l'appel qui tombe à 23 h, été comme hiver)
+select cron.unschedule('garmin-ma-forme') where exists (select 1 from cron.job where jobname = 'garmin-ma-forme');
+select cron.schedule('garmin-ma-forme', '59 21,22 * * *', $job$
+  select net.http_post(
+    url := 'https://maebasyyfdueqtzkonie.supabase.co/functions/v1/garmin',   -- ★2 adresse de ton projet
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                  'x-cron-secret', (select valeur from public.reglages_prives where cle = 'cron_secret')),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+$job$);

@@ -140,7 +140,12 @@ async function importSante(c: Record<string, unknown>) {
   // le raccourci iPhone envoie 2 sommes de pas (montre et iPhone) : on garde la plus grande
   const pas = c.pas != null && c.pas !== "" ? nombre(c.pas) : Math.max(nombre(c.pas_montre) ?? 0, nombre(c.pas_iphone) ?? 0);
   const kcal = nombre(c.kcal), minutes = nombre(c.minutes);
-  const { error: e1 } = await sb.from("sante_jour").upsert({ user_id: p.id, date, pas, kcal_actives: kcal, minutes_exercice: minutes, maj: new Date().toISOString() });
+  // Garmin Connect l'emporte : si la synchro Garmin a déjà rempli ce jour, Santé ne remplace rien
+  const { data: deja } = await sb.from("sante_jour").select("source").eq("user_id", p.id).eq("date", date).maybeSingle();
+  if (deja?.source === "garmin") {
+    return json({ ok: true, message: `Bascule : le ${date.split("-").reverse().join("/")} est déjà synchronisé par Garmin Connect, rien de remplacé.` });
+  }
+  const { error: e1 } = await sb.from("sante_jour").upsert({ user_id: p.id, date, pas, kcal_actives: kcal, minutes_exercice: minutes, source: "sante", maj: new Date().toISOString() });
   if (e1) throw new Error("Enregistrement impossible : " + e1.message);
   // une seule activité "montre" par jour, remplacée à chaque envoi
   const ext = "montre:" + date;
