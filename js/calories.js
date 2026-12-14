@@ -78,9 +78,11 @@
   // y compris la séance du programme et les séances libres saisies. On garde donc la séance
   // et les séances libres, et la montre n'apporte que ce qu'elle a mesuré EN PLUS :
   // montre retenue = minutes montre − séance validée − séances libres (jamais négatif).
+  // Garmin : un renforcement enregistré sur la montre le jour où la séance du programme est
+  // validée, c'est cette séance (déjà comptée) : on ne le compte pas une 2e fois.
   function activitesRetenues(acts, dureeSeance = 0) {
     const montre = acts.find((a) => a.type === "montre");
-    const autres = acts.filter((a) => a.type !== "montre");
+    const autres = acts.filter((a) => a.type !== "montre" && !(dureeSeance > 0 && a.source === "garmin" && estRenfo(a)));
     if (!montre) return autres;
     const saisies = autres.reduce((t, a) => t + Number(a.minutes || 0), 0);
     const minutesMontre = Math.max(0, Number(montre.minutes) - (Number(dureeSeance) || 0) - saisies);
@@ -175,6 +177,10 @@
   // kcal NETTES brûlées en plus du repos (MET "corrigés" : on utilise le
   // métabolisme de base réel de la personne au lieu de la valeur standard)
   const kcalActivite = (met, minutes, mb) => Math.max(0, Math.round((met - 1) * (mb / 1440) * minutes));
+  // kcal nettes d'une activité : celles mesurées par la montre Garmin (moins le repos) si on les a
+  const kcalDe = (a, mb) => (a.source === "garmin" && Number(a.kcal) > 0 && a.type !== "montre"
+    ? Math.max(0, Math.round(Number(a.kcal) - (mb / 1440) * Number(a.minutes)))
+    : kcalActivite(Number(a.met), Number(a.minutes), mb));
 
   // MET moyen d'une séance du programme, pondéré par la durée de chaque bloc
   function metSeance(contenu) {
@@ -204,5 +210,5 @@
     return kcalActivite(metSeance(seance.contenu), minutes, mb);
   }
 
-  window.Calories = { R, partSport, deficitDe, estRenfo, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalSeance };
+  window.Calories = { R, partSport, deficitDe, estRenfo, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalDe, kcalSeance };
 })();

@@ -714,9 +714,9 @@
   function cartePas(jours, auj) {
     const p = etat.profil, obj = C.objectifPas || OBJECTIF_PAS;
     const pas = jours.map((j) => Number((etat.sante || []).find((x) => x.date === j)?.pas || 0));
-    const lien = p.cle_sante ? `<a href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-montre">Relier ma montre</a>`;
+    const lien = p.cle_sante || p.garmin_relie ? `<a data-synchro href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-garmin">Relier ma montre</a>`;
     if (!pas.some(Boolean)) return `<div class="titre-section"><h2>Pas de la semaine</h2>${lien}</div>
-      <div class="carte doux">Aucun pas reçu cette semaine. ${p.cle_sante ? "Lance la synchronisation de ta montre." : "Relie ta montre ou l'app Santé de l'iPhone (Profil › Montre & app Santé)."}</div>`;
+      <div class="carte doux">Aucun pas reçu cette semaine. ${p.cle_sante || p.garmin_relie ? "Lance la synchronisation de ta montre." : "Relie Garmin Connect ou l'app Santé de l'iPhone (Profil)."}</div>`;
     const max = Math.max(obj * 1.2, ...pas), yv = (v) => 128 - (v / max) * 108;
     const lettres = ["L", "M", "M", "J", "V", "S", "D"];
     const moy = pas.filter((v, i) => v && jours[i] <= auj);
@@ -813,10 +813,10 @@
         </form>`}
 
       ${date <= auj ? `<div class="carte">
-        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${p.cle_sante ? `<a class="bouton petit secondaire" style="flex:none" href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
+        <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("plus")} Séance libre</h3>${p.cle_sante || p.garmin_relie ? `<a class="bouton petit secondaire" style="flex:none" data-synchro href="${LIEN_SYNCHRO}">${I("refresh", 18)} Synchroniser</a>` : ""}</div>
         <p class="doux" style="margin-top:0">Marche, course, vélo… faite en plus du programme. Si elle couvre l'endurance du jour, le cardio prévu est raccourci ou retiré.</p>
-        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + ((m) => m ? `dont ${m.minutes} min comptées en plus de la séance et des séances libres` : "rien en plus : déjà couvert par tes saisies")(activitesRetenuesDu(date).find((x) => x.type === "montre")) : ""}</div></div>
-          <button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
+        ${activitesDu(date).map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.met) >= 6 ? " · effort soutenu (compte double)" : ""}${a.type === "montre" ? " · " + ((m) => m ? `dont ${m.minutes} min comptées en plus de la séance et des séances libres` : "rien en plus : déjà couvert par tes saisies")(activitesRetenuesDu(date).find((x) => x.type === "montre")) : ""}${window.Garmin.details(a) ? " · " + window.Garmin.details(a) : ""}${a.source === "garmin" && a.type !== "montre" && !activitesRetenuesDu(date).some((x) => x.id === a.id) ? " · c'est ta séance du programme, pas comptée en plus" : ""}</div></div>
+          ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" type="button" data-suppr-libre="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
         ${etat.activitesIndispo && !DB.modeDemo ? `<p class="doux">Demande la mise à jour SQL <b>installation.sql</b>.</p>` : `
         <form id="f-libre" style="margin-top:8px">
           <select name="act" aria-label="Activité">${window.Calories.ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
@@ -919,6 +919,7 @@
     { id: "programme", icone: "barbell", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
     { id: "calories", icone: "tools-kitchen-2", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
     { id: "menus", icone: "chef-hat", titre: "Repas & goûts", resume: () => window.EcranMenus.resume() },
+    { id: "garmin", icone: "refresh", titre: "Garmin Connect", resume: (p) => p.garmin_relie ? `Relié · synchro ${p.garmin_synchro ? dateFr(p.garmin_synchro.slice(0, 10), { day: "numeric", month: "short" }) : "à venir"}` : "Non relié" },
     { id: "montre", icone: "device-watch", titre: "Montre & app Santé", resume: (p) => {
       if (!p.cle_sante) return "Non configurée";
       const der = (etat.sante || []).slice(-1)[0];
@@ -1053,6 +1054,7 @@
       <p class="doux" style="margin:0 4px 12px">Pas de rappel si la séance est déjà faite ou la pesée déjà notée.</p>` : `<div class="alerte">Les rappels demandent la mise à jour SQL <b>installation.sql</b>.</div>`) : ""}`;
 
     if (section === "montre") return pageMontre(p, sct);
+    if (section === "garmin") return window.Garmin.page(p, sct);
     if (section === "menus") return window.EcranMenus.questionnaire(true);
     const aFormulaire = section !== "compte";
     ecran.innerHTML = `
@@ -1507,6 +1509,7 @@
       <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
       ${!dispo ? `<div class="alerte">Relance le script <b>supabase/installation.sql</b> dans Supabase (SQL Editor) pour activer cette page.</div>` : `
       <div class="carte">
+        ${p.garmin_relie ? `<p class="doux" style="margin-top:0">${I("circle-check", 16)} Garmin Connect est relié : il l'emporte sur ce raccourci, qui reste en secours.</p>` : `<p class="doux" style="margin-top:0">Tu as une montre Garmin ? Plus simple : <a href="#profil-garmin">relie Garmin Connect</a> (synchro directe, sans raccourci).</p>`}
         <p style="margin-top:0">Ta montre envoie à Bascule tes <b>pas</b>, tes <b>minutes d'exercice</b> et tes <b>calories actives</b>, grâce à un raccourci iPhone. Pour Android, les autres montres ou un ordinateur, vois le guide plus bas.</p>
         ${p.cle_sante ? `
           <label>Ta clé personnelle (à coller dans le raccourci)</label>

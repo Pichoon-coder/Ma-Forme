@@ -112,6 +112,21 @@
       async listerActivites(depuis) { return ok(await sb.from("activites").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
       async ajouterActivite(x) { return ok(await sb.from("activites").insert({ ...x, user_id: user.id }).select().single()); },
       async supprimerActivite(id) { ok(await sb.from("activites").delete().eq("id", id)); },
+      // --- Garmin Connect (fonction « garmin » : connexion, synchro)
+      async garmin(action, corps = {}) {
+        const { data } = await sb.auth.getSession();
+        const r = await fetch(`${C.SUPABASE_URL}/functions/v1/garmin`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY, Authorization: `Bearer ${data.session?.access_token || ""}` },
+          body: JSON.stringify({ ...corps, action }),
+        }).catch(() => null);
+        if (!r) throw new Error("Pas de réseau : réessaie quand tu es connecté.");
+        if (r.status === 404) throw new Error("La fonction « garmin » n'est pas installée dans Supabase.");
+        const d = await r.json().catch(() => null);
+        if (!d) throw new Error(`La fonction « garmin » ne répond pas (HTTP ${r.status}).`);
+        if (!d.ok) throw new Error(d.message || "Échec de la synchronisation Garmin.");
+        return d;
+      },
       // --- Notifications
       async clePush() {
         const r = await fetch(`${C.SUPABASE_URL}/functions/v1/rappels?action=cle`, { headers: { apikey: C.SUPABASE_ANON_KEY } });
@@ -230,6 +245,7 @@
       async listerActivites(depuis) { return (donnees().donnees[user.id].activites || []).filter((x) => x.date >= depuis); },
       async ajouterActivite(x) { const db = donnees(); const d = db.donnees[user.id]; d.activites ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.activites.push(e); ecrire(db); return e; },
       async supprimerActivite(id) { const db = donnees(); const d = db.donnees[user.id]; d.activites = (d.activites || []).filter((x) => x.id !== id); ecrire(db); },
+      async garmin() { throw new Error("Garmin Connect n'est pas disponible en mode démo."); },
       async clePush() { throw new Error("Notifications indisponibles en mode démo."); },
       async enregistrerAbonnement() {},
       async compterAbonnements() { return 0; },

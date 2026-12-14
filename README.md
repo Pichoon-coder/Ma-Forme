@@ -146,6 +146,25 @@ Samsung et les autres montres : voir le guide « Autres téléphones et montres 
 Si la clé est perdue ou partagée par erreur, **Créer une nouvelle clé** désactive
 l'ancienne (il faut alors la recoller dans le raccourci).
 
+## 7. Garmin Connect (synchro directe, voie non officielle)
+
+Garmin ne donne pas d'accès officiel aux particuliers : la fonction **« garmin »**
+(`supabase/fonction-garmin.ts`) se connecte comme l'appli Garmin Connect du téléphone.
+
+- Installation : crée la fonction **garmin** dans Supabase (Edge Functions, *Verify JWT*
+  désactivé) avec le contenu de `supabase/fonction-garmin.ts`, puis relance
+  `installation.sql` (table protégée `garmin_comptes` + planificateur de 23 h 59).
+- Dans l'appli : **Profil → Garmin Connect**, e-mail et mot de passe Garmin, puis le code
+  reçu par e-mail si Garmin en demande un. Le mot de passe n'est **jamais enregistré** :
+  seuls des jetons d'accès le sont, dans `garmin_comptes`, que l'appli ne peut pas lire.
+- Importé : activités (type, durée, distance, calories, fréquence cardiaque) et totaux du
+  jour (pas, calories actives, minutes intensives). Bouton **Synchroniser maintenant**
+  (7 derniers jours) et synchro automatique chaque soir à **23 h 59** heure de Paris.
+- **Garmin l'emporte** : un jour synchronisé par Garmin n'est plus modifié par le raccourci
+  Santé, qui reste en secours. Les calories d'une activité Garmin sont celles de la montre,
+  moins le métabolisme de repos pendant l'activité. Une muscu enregistrée sur la montre le
+  jour où la séance du programme est validée n'est pas comptée en plus.
+
 ---
 
 ## Modifier l'appli facilement

@@ -158,7 +158,7 @@
     const j = await A().DB.journal(date);
     const seance = etat.seances.find((x) => x.date === date && x.terminee);
     const kcalSeance = seance ? K().kcalSeance(seance, mb) : 0;
-    const acts = K().activitesRetenues(j.activites, seance?.duree_min).map((a) => ({ ...a, kcal: K().kcalActivite(Number(a.met), Number(a.minutes), mb) }));
+    const acts = K().activitesRetenues(j.activites, seance?.duree_min).map((a) => ({ ...a, kcal: K().kcalDe(a, mb) }));
     const ignorees = j.activites.filter((a) => !acts.some((x) => x.id === a.id));
     const sante = (etat.sante || []).find((x) => x.date === date);
     const mange = j.entrees.reduce((t, e) => t + Number(e.kcal || 0), 0);
@@ -241,12 +241,12 @@
       <div class="carte">
         <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("flame")} Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
         ${d.seance ? `<div class="entree"><div style="flex:1"><div>Séance « ${esc(d.seance.contenu?.titre || "du programme")} »</div><div class="doux">${d.seance.duree_min || "?"} min · ${kcalFmt(d.kcalSeance)} kcal</div></div></div>` : `<p class="doux" style="margin:8px 0 0">Aucune séance validée ce jour.</p>`}
-        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" ? " en plus (séance et séances libres déduites)" : ""} · ${kcalFmt(a.kcal)} kcal</div></div>
-            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
-        ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (déjà couvert)</div></div>
-            <button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button></div>`).join("")}
+        ${d.activites.map((a) => `<div class="entree"><div style="flex:1"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${a.type === "montre" ? " en plus (séance et séances libres déduites)" : ""} · ${kcalFmt(a.kcal)} kcal${a.source === "garmin" && a.type !== "montre" ? " (mesurées par la montre)" : ""}</div></div>
+            ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
+        ${d.ignorees.map((a) => `<div class="entree"><div style="flex:1;opacity:.55"><div>${a.type === "montre" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min · non compté (${a.source === "garmin" && a.type !== "montre" ? "c'est ta séance du programme" : "déjà couvert"})</div></div>
+            ${a.source === "garmin" ? `<span class="doux" style="flex:none;font-size:.75rem">Garmin</span>` : `<button class="echanger" data-suppr-act="${a.id}" aria-label="Supprimer ${esc(a.nom)}">${I("x", 18)}</button>`}</div>`).join("")}
         ${d.sante ? `<p class="doux" style="margin:8px 0 0">${I("device-watch", 16)} Montre : <b>${(d.sante.pas ?? 0).toLocaleString("fr-FR")}</b> pas · ${d.sante.minutes_exercice ?? 0} min d'exercice · ${d.sante.kcal_actives ?? 0} kcal actives (indicatif)</p>` : ""}
-        ${A().etat.profil.cle_sante ? `<a class="bouton petit secondaire" href="${A().LIEN_SYNCHRO}" style="margin-top:8px">${I("refresh", 18)} Synchroniser ma montre</a>` : ""}
+        ${A().etat.profil.cle_sante || A().etat.profil.garmin_relie ? `<a class="bouton petit secondaire" data-synchro href="${A().LIEN_SYNCHRO}" style="margin-top:8px">${I("refresh", 18)} Synchroniser ma montre</a>` : ""}
         <form id="f-act" style="margin-top:10px">
           <label>Ajouter une activité</label>
           <select name="act" aria-label="Activité">${K().ACTIVITES_LIBRES.filter((a) => !a.cache).map((a) => `<option value="${a.id}">${a.nom}</option>`).join("")}</select>
