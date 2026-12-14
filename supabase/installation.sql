@@ -370,3 +370,6 @@ select cron.schedule('garmin-ma-forme', '59 21,22 * * *', $job$
     timeout_milliseconds := 120000
   );
 $job$);
+
+-- Raccourci Santé désactivable (Profil › Montre & app Santé) quand Garmin Connect suffit
+alter table public.profils add column if not exists raccourci_sante boolean default true;

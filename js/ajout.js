@@ -35,7 +35,7 @@
         <button data-choix="activite"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Activité</button>
         <button data-choix="pas"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Pas</button>
         <button data-choix="seance"><span class="ico-tuile t-indigo">${I("barbell", 22)}</span>Séance du jour</button>
-        <button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${p.cle_sante || p.garmin_relie ? "Synchro montre" : "Relier la montre"}</button>
+        <button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${A().montreReliee(p) ? "Synchro montre" : "Relier la montre"}</button>
       </div>`);
     q('[data-choix="pesee"]').onclick = pesee;
     q('[data-choix="aliment"]').onclick = () => aliment();
@@ -46,7 +46,7 @@
     q('[data-choix="montre"]').onclick = (e) => {
       fermer();
       if (p.garmin_relie) window.Garmin.synchroniser();
-      else if (p.cle_sante) location.href = LIEN_SYNCHRO;
+      else if (A().santeActif(p)) location.href = LIEN_SYNCHRO;
       else location.hash = "#profil-garmin";
     };
 

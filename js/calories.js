@@ -158,6 +158,15 @@
     const base = 10 * poids + 6.25 * Number(profil.taille_cm) - 5 * age;
     return Math.round(profil.sexe === "femme" ? base - 161 : base + 5);
   }
+  // Journée mesurée par la montre Garmin : calories actives (tout ce qui dépasse le repos)
+  // moins ce que l'objectif prévoit déjà pour le quotidien (facteur d'activité). Le surplus
+  // inclut les séances portées avec la montre : on garde le plus grand des deux, jamais la somme.
+  function journeeMontre(sante, profil, mb) {
+    if (sante?.source !== "garmin" || sante.kcal_actives == null) return null;
+    const f = (R.activites[profil.activite_quotidienne] || R.activites.assis).facteur;
+    const prevu = Math.round(mb * (f - 1)), kcal = Number(sante.kcal_actives) || 0;
+    return { kcal, prevu, surplus: Math.max(0, kcal - prevu) };
+  }
   const deficitDe = (profil) => R.rythmes[String(Number(profil.rythme_perte))]?.deficit ?? R.deficit;
   const partSport = (profil) => (profil.part_sport == null ? 100 : Number(profil.part_sport)) / 100;
   function objectifAuto(profil, poids) {
@@ -210,5 +219,5 @@
     return kcalActivite(metSeance(seance.contenu), minutes, mb);
   }
 
-  window.Calories = { R, partSport, deficitDe, estRenfo, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalDe, kcalSeance };
+  window.Calories = { R, partSport, deficitDe, estRenfo, MET, ACTIVITES_LIBRES, activitesRetenues, estCardio, portion, metabolismeBase, objectif, kcalActivite, kcalDe, kcalSeance, journeeMontre };
 })();
