@@ -130,6 +130,12 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .exo .nom { font-weight: 600; }
 .exo .detail { color: var(--principal-texte); font-weight: 600; font-size: .9rem; }
 .exo .consigne { color: var(--doux); font-size: .85rem; }
+.exo { flex-wrap: wrap; }
+.exo > div { min-width: 0; }
+.geste-mini { flex: none; padding: 2px; border: 1px solid var(--bord); border-radius: 12px; background: var(--fond); cursor: zoom-in; align-self: flex-start; }
+.geste-mini svg { display: block; }
+.exo.zoom .geste-mini { order: 10; flex-basis: 100%; cursor: zoom-out; }
+.exo.zoom .geste-mini svg { width: 100%; max-width: 260px; height: auto; margin: 0 auto; }
 .exo.coche .nom { text-decoration: line-through; opacity: .6; }
 
 .ressenti { display: flex; gap: 6px; }

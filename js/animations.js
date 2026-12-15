@@ -35,21 +35,59 @@
       k: [[0, { hip: [120, 162], t: -168, ank: [186, 176], ha: [97, 178] }], [0.5, { hip: [120, 159], t: -166, ank: [186, 176], ha: [97, 178], tete: -6 }], [1, { hip: [120, 162], t: -168, ank: [186, 176], ha: [97, 178] }]] },
     pont: { per: 4000, fa: 6, f: -1, kb: -1, eb: 1, pied: 96, props: "",
       k: [[0, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [0.12, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [0.45, { hip: [114, 140], t: 152, ank: [150, 176], ha: [100, 178] }], [0.6, { hip: [114, 140], t: 152, ank: [150, 176], ha: [100, 178] }], [0.92, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [1, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }]] },
+    // marche sur place : un genou monte, puis l'autre, les bras se balancent
+    marche: { per: 1700, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: "",
+      k: [[0, { hip: [97, 106], t: -88, ank: [126, 146], ank2: [96, 176], hr: [-10, 46], hr2: [20, 42] }],
+        [0.25, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 49], hr2: [5, 49] }],
+        [0.5, { hip: [97, 106], t: -88, ank: [97, 176], ank2: [126, 146], hr: [20, 42], hr2: [-10, 46] }],
+        [0.75, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 49], hr2: [5, 49] }],
+        [1, { hip: [97, 106], t: -88, ank: [126, 146], ank2: [96, 176], hr: [-10, 46], hr2: [20, 42] }]] },
+    // montée de marche
+    step: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M112 156h62v26M112 156v26"/>',
+      k: [[0, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }], [0.1, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }],
+        [0.42, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }], [0.58, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }],
+        [0.9, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }], [1, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }]] },
+    // fente arrière, une main sur un dossier
+    fente: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M150 149h40M154 149v31M186 149v31M154 149V100"/>',
+      k: [[0, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }], [0.1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }],
+        [0.45, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104] }], [0.6, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104] }],
+        [0.92, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }], [1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }]] },
+    // étirement des mollets au mur
+    mollets: { per: 5000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M182 16v166"/>',
+      k: [[0, { hip: [110, 112], t: -72, ank: [142, 176], ank2: [62, 176], ha: [176, 78] }], [0.5, { hip: [116, 114], t: -70, ank: [142, 176], ank2: [62, 176], ha: [176, 78], tete: -4 }], [1, { hip: [110, 112], t: -72, ank: [142, 176], ank2: [62, 176], ha: [176, 78] }]] },
+    // étirement avant de cuisse : talon vers la fesse, main au mur
+    cuisse: { per: 5000, fa: 0, f: 1, kb: -1, eb: -1, pied: 0, props: '<path d="M160 16v166"/>',
+      k: [[0, { hip: [100, 108], t: -88, ank: [74, 128], ank2: [102, 176], ha: [76, 124], ha2: [156, 80] }], [0.5, { hip: [100, 108], t: -86, ank: [72, 124], ank2: [102, 176], ha: [74, 120], ha2: [156, 80], tete: -3 }], [1, { hip: [100, 108], t: -88, ank: [74, 128], ank2: [102, 176], ha: [76, 124], ha2: [156, 80] }]] },
+    // étirement arrière de cuisse assis au bord de la chaise
+    ischios: { per: 5200, fa: 0, f: 1, kb: -1, eb: 1, pied: -70, props: '<path d="M40 149h50M44 149v31M86 149v31M44 149V98"/>',
+      k: [[0, { hip: [78, 140], t: -70, ank: [146, 172], ank2: [104, 176], ha: [124, 150] }], [0.5, { hip: [78, 140], t: -48, ank: [146, 172], ank2: [104, 176], ha: [138, 158] }], [1, { hip: [78, 140], t: -70, ank: [146, 172], ank2: [104, 176], ha: [124, 150] }]] },
+    // cercles des bras (mouvement continu)
+    bras: { per: 2600, lin: true, fa: 6, f: 1, kb: -1, eb: 1, pied: 0, props: "",
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = (i / 8) * 360 - 90, h = [Math.cos(rad(a)) * 46, Math.sin(rad(a)) * 46]; return [i / 8, { hip: [97, 108], t: -88, ank: [98, 176], hr: h, hr2: [-h[0], h[1]] }]; }) },
+    // rotations du bassin, mains sur les hanches
+    bassin: { per: 3000, fa: 6, f: 1, kb: -1, eb: 1, pied: 0, props: "",
+      k: [[0, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }], [0.25, { hip: [104, 108], t: -94, ank: [98, 176], ha: [110, 112] }], [0.5, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }], [0.75, { hip: [90, 108], t: -82, ank: [98, 176], ha: [96, 112] }], [1, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }]] },
+    // respiration : assis, une main sur le ventre
+    respiration: { per: 6000, fa: 7, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M28 149h50M32 149v31M74 149v31M32 149V98"/>',
+      k: [[0, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128] }], [0.4, { hip: [66, 140], t: -94, ank: [104, 176], ha: [82, 126], tete: -6 }], [1, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128] }]] },
   };
   // exercice (id de exercices.js) → geste
   const GESTE_DE = {
     assis_debout: "chaise", squat_chaise: "chaise", squat: "squat", goblet_squat: "squat",
     chaise_murale: "chaise_murale", pompes_mur: "mur", gainage_mur: "mur",
     pompes_inclinees: "inclinee", planche: "planche", pont_fessier: "pont",
+    marche_place: "marche", cardio_maison: "marche", montee_step: "step", fente_arriere_appui: "fente",
+    etir_mollets: "mollets", etir_cuisses: "cuisse", etir_ischios_assis: "ischios", cercles_bras: "bras",
+    rotations_bassin: "bassin", respiration: "respiration",
   };
 
   const ease = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
   function pose(A, u) {
     const K = A.k; let i = 0;
     while (i < K.length - 2 && u > K[i + 1][0]) i++;
-    const [t0, a] = K[i], [t1, b] = K[i + 1], x = ease(Math.max(0, Math.min(1, (u - t0) / (t1 - t0 || 1))));
+    const [t0, a] = K[i], [t1, b] = K[i + 1], x0 = Math.max(0, Math.min(1, (u - t0) / (t1 - t0 || 1))), x = A.lin ? x0 : ease(x0);
     const m = (p, q) => p + (q - p) * x, mm = (p, q) => (p && q ? [m(p[0], q[0]), m(p[1], q[1])] : p || q);
-    return { hip: mm(a.hip, b.hip), t: m(a.t, b.t), ank: mm(a.ank, b.ank), ha: mm(a.ha, b.ha), hr: mm(a.hr, b.hr), tete: m(a.tete || 0, b.tete || 0) };
+    return { hip: mm(a.hip, b.hip), t: m(a.t, b.t), ank: mm(a.ank, b.ank), ha: mm(a.ha, b.ha), hr: mm(a.hr, b.hr), ank2: mm(a.ank2, b.ank2), ha2: mm(a.ha2, b.ha2), hr2: mm(a.hr2, b.hr2), tete: m(a.tete || 0, b.tete || 0) };
   }
   const PEAU = "#f1bf98", SHORT = "var(--logo)", MAILLOT = "var(--accent)", CHAUS = "#2a2a36", CHEV = "#3b2a20";
   const seg = (a, b, c, w) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}"/>`;
@@ -68,7 +106,9 @@
         bras: `<g${o}>${seg(sh, el, PEAU, 9)}${seg(sh, mid(sh, el, 0.45), MAILLOT, 12)}${seg(el, haP, PEAU, 8)}<circle cx="${haP[0].toFixed(1)}" cy="${haP[1].toFixed(1)}" r="5" fill="${PEAU}"/></g>`,
       };
     };
-    const loin = membre([hip[0] - 3 * f, hip[1]], [P.ank[0] + A.fa * f, P.ank[1]], [ha[0] - 4 * f, ha[1] + 5], true), pres = membre(hip, P.ank, ha, false);
+    const ank2 = P.ank2 || [P.ank[0] + A.fa * f, P.ank[1]];
+    const ha2 = P.ha2 || (P.hr2 ? [sh[0] + P.hr2[0], sh[1] + P.hr2[1]] : [ha[0] - 4 * f, ha[1] + 5]);
+    const loin = membre([hip[0] - 3 * f, hip[1]], ank2, ha2, true), pres = membre(hip, P.ank, ha, false);
     const up = P.t + P.tete * f, eye = pol(pol(hd, 5.5, up + 90 * f), -2.5, up);
     const arc = (a1, a2, r) => { const p1 = pol(hd, r, a1), p2 = pol(hd, r, a2); return `<path d="M${p1[0].toFixed(1)} ${p1[1].toFixed(1)}A${r} ${r} 0 0 ${f > 0 ? 0 : 1} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" stroke="${CHEV}" stroke-width="7"/>`; };
     svg.querySelector("[data-corps]").innerHTML = loin.jambe + loin.bras +
