@@ -386,34 +386,93 @@
     const dPoids = avant ? der.poids - avant.poids : null;
 
     const mPoids = mod("poids"), mSport = mod("sport"), mRepas = mod("repas"), mCal = mod("cal");
-    ecran.innerHTML = `
-      ${mCal ? `<a class="carte mise-en-avant carte-lien hero" href="#repas" id="hero">
+    // Cartes d'Aujourd'hui : chacune selon les objectifs, dans l'ordre choisi (Personnaliser)
+    const blocs = {
+      calories: mCal && `<a class="carte mise-en-avant carte-lien hero" href="#repas" id="hero">
         <div class="hero-anneau">${anneauHero(0, "…", "kcal restantes")}</div>
         <div style="flex:1;min-width:0"><div class="doux">Objectif du jour</div><div class="moyen">…</div></div>
-      </a>` : ""}
-
-      ${mSport || mPoids ? `<div class="grille"${mSport && mPoids ? "" : ' style="grid-template-columns:1fr"'}>` : ""}
-        ${mSport ? `<a class="carte carte-lien" href="${lienMontre}"${montreReliee(p) ? " data-synchro" : ""}>
+      </a>`,
+      pas: mSport && `<a class="carte carte-lien petite-carte" href="${lienMontre}"${montreReliee(p) ? " data-synchro" : ""}>
           <div class="ligne-ico"><div class="ico-tuile petite t-ciel">${I("walk", 20)}</div><div><div class="doux">Pas</div><b>${sante?.pas ? Number(sante.pas).toLocaleString("fr-FR") : "—"}</b></div></div>
           <div class="mini-barre"><div style="width:${Math.min(100, ((sante?.pas || 0) / objPas) * 100)}%"></div></div>
           <div class="doux" style="margin-top:4px">${sante?.pas ? `objectif ${objPas.toLocaleString("fr-FR")}` : montreReliee(p) ? "synchroniser la montre" : "relier ma montre"}</div>
-        </a>` : ""}
-        ${mPoids ? `<a class="carte carte-lien" href="#poids">
+        </a>`,
+      poids: mPoids && `<a class="carte carte-lien petite-carte" href="#poids">
           <div class="ligne-ico"><div class="ico-tuile petite t-indigo">${I("scale", 20)}</div><div><div class="doux">Poids</div><b>${nb(s.actuel)} kg</b></div></div>
           ${dPoids == null ? `<div class="doux" style="margin-top:10px">objectif ${nb(s.objectif)} kg</div>` : `<div class="${dPoids <= 0 ? "vert-gras" : "orange-gras"}">${dPoids <= 0 ? "▼" : "▲"} ${nb(Math.abs(dPoids))} kg</div>`}
           <div class="doux" style="margin-top:2px">${peseeAujourdhui ? "pesée aujourd'hui" : der.date === auj ? "pesé aujourd'hui" : "depuis la pesée d'avant"}</div>
-        </a>` : ""}
-      ${mSport || mPoids ? `</div>` : ""}
-
-      ${mPoids && peseeAujourdhui ? `<div class="carte ligne-ico"><div class="ico-tuile t-indigo">${I("scale", 22)}</div><div style="flex:1"><b>C'est le jour de la pesée</b><div class="doux">Le matin à jeun, avant le petit-déjeuner.</div></div><button class="bouton petit" id="peser" style="flex:none">Me peser</button></div>` : ""}
-      ${mPoids && rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}
-
-      ${mRepas || mCal || mSport ? `<div class="titre-section"><h2>Ma journée</h2>${mRepas ? `<a href="#menus-semaine">Voir la semaine ›</a>` : ""}</div>
-      <div class="carte frise" id="frise"><p class="doux" style="margin:0">Chargement…</p></div>` : ""}
-      <div class="carte message-jour" id="message-jour" hidden></div>`;
+        </a>`,
+      journee: (mRepas || mCal || mSport) && `<div class="titre-section"><h2>Ma journée</h2>${mRepas ? `<a href="#menus-semaine">Voir la semaine ›</a>` : ""}</div>
+      <div class="carte frise" id="frise"><p class="doux" style="margin:0">Chargement…</p></div>`,
+    };
+    const pref = prefsAccueil();
+    const ordre = pref.ordre.filter((id) => blocs[id] && !pref.caches.includes(id));
+    // deux petites cartes qui se suivent (pas, poids) : côte à côte
+    let html = "";
+    for (let i = 0; i < ordre.length; i++) {
+      const id = ordre[i], petit = (x) => x === "pas" || x === "poids";
+      if (petit(id) && petit(ordre[i + 1])) { html += `<div class="grille">${blocs[id]}${blocs[ordre[i + 1]]}</div>`; i++; }
+      else html += blocs[id];
+      if ((id === "poids" || ordre[i] === "poids") && mPoids) html += alertesPoids();
+    }
+    if (!ordre.includes("poids") && mPoids) html += alertesPoids();
+    function alertesPoids() {
+      return `${peseeAujourdhui ? `<div class="carte ligne-ico"><div class="ico-tuile t-indigo">${I("scale", 22)}</div><div style="flex:1"><b>C'est le jour de la pesée</b><div class="doux">Le matin à jeun, avant le petit-déjeuner.</div></div><button class="bouton petit" id="peser" style="flex:none">Me peser</button></div>` : ""}
+      ${rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}`;
+    }
+    ecran.innerHTML = `${html}
+      <div class="carte message-jour" id="message-jour" hidden></div>
+      <button class="lien centre" id="perso-accueil" style="display:block;margin:14px auto 0">${I("settings", 16)} Personnaliser cet écran</button>`;
+    $("#perso-accueil").onclick = () => personnaliserAccueil(blocs);
 
     $("#peser") && ($("#peser").onclick = () => window.Ajout.pesee());
     remplirAccueil({ p, s, auj, seance, faite, peseeAujourdhui, prochaine });
+  }
+
+  // Préférences de l'écran Aujourd'hui (gardées sur l'appareil)
+  const CARTES_ACCUEIL = { calories: "Calories du jour", pas: "Pas", poids: "Poids", journee: "Ma journée (repas et séance)" };
+  function prefsAccueil() {
+    let v = {};
+    try { v = JSON.parse(localStorage.getItem("accueil_cartes") || "{}"); } catch (e) {}
+    const ordre = (v.ordre || []).filter((id) => CARTES_ACCUEIL[id]);
+    Object.keys(CARTES_ACCUEIL).forEach((id) => { if (!ordre.includes(id)) ordre.push(id); });
+    return { ordre, caches: (v.caches || []).filter((id) => CARTES_ACCUEIL[id]) };
+  }
+  function personnaliserAccueil(blocs) {
+    const pref = prefsAccueil();
+    const sauver = () => localStorage.setItem("accueil_cartes", JSON.stringify(pref));
+    const dispo = pref.ordre.filter((id) => blocs[id]);
+    const dessiner = () => {
+      const liste = pref.ordre.filter((id) => blocs[id]);
+      ecran.innerHTML = `<h2 style="margin-top:10px">Personnaliser Aujourd'hui</h2>
+        <p class="doux" style="margin:0 4px 10px">Choisis les cartes à afficher et leur ordre. Les objectifs décochés (Moi › Mes objectifs) n'apparaissent pas ici.</p>
+        <div class="carte">${liste.map((id, i) => {
+          const vu = !pref.caches.includes(id);
+          return `<div class="entree"><label style="flex:1;display:flex;gap:10px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-voir="${id}" ${vu ? "checked" : ""} style="width:22px;height:22px;flex:none"> ${CARTES_ACCUEIL[id]}</label>
+            <button class="echanger" data-monter="${id}" aria-label="Monter ${CARTES_ACCUEIL[id]}" ${i === 0 ? "disabled" : ""}>↑</button>
+            <button class="echanger" data-descendre="${id}" aria-label="Descendre ${CARTES_ACCUEIL[id]}" ${i === liste.length - 1 ? "disabled" : ""}>↓</button></div>`;
+        }).join("")}</div>
+        <button class="bouton" id="perso-ok">Terminé</button>
+        <button class="lien centre" id="perso-defaut" style="display:block;margin:12px auto">Revenir à l'ordre d'origine</button>`;
+      $$("[data-voir]").forEach((c) => (c.onchange = () => {
+        pref.caches = pref.caches.filter((x) => x !== c.dataset.voir);
+        if (!c.checked) pref.caches.push(c.dataset.voir);
+        sauver();
+      }));
+      const bouger = (id, d) => {
+        const liste = pref.ordre.filter((x) => blocs[x]), i = liste.indexOf(id), j = i + d;
+        if (j < 0 || j >= liste.length) return;
+        [liste[i], liste[j]] = [liste[j], liste[i]];
+        pref.ordre = [...liste, ...pref.ordre.filter((x) => !blocs[x])];
+        sauver(); dessiner();
+      };
+      $$("[data-monter]").forEach((b) => (b.onclick = () => bouger(b.dataset.monter, -1)));
+      $$("[data-descendre]").forEach((b) => (b.onclick = () => bouger(b.dataset.descendre, 1)));
+      $("#perso-ok").onclick = () => router();
+      $("#perso-defaut").onclick = () => { localStorage.removeItem("accueil_cartes"); router(); };
+    };
+    if (dispo.length) dessiner();
+    window.scrollTo(0, 0);
   }
 
   const OBJECTIF_PAS = 8000;   // modifiable dans config.js : objectifPas: 10000
