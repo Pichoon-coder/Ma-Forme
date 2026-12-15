@@ -893,7 +893,8 @@
           ${b.items.map((it) => { const k = "e" + n++; return `
             <div class="exo ${coches.has(k) ? "coche" : ""}">
               ${seance.type !== "repos" ? `<input type="checkbox" data-k="${k}" ${coches.has(k) ? "checked" : ""}>` : ""}
-              <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div>${window.Gestes?.existe(it.id) ? `<details class="voir-geste"><summary>${I("player-play", 14)} Voir le geste</summary>${window.Gestes.figure(it.id, 200)}</details>` : ""}</div>
+              <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
+              ${window.Gestes?.existe(it.id) ? `<button type="button" class="geste-mini" data-zoom-geste aria-label="Agrandir l'animation de ${esc(it.nom)}">${window.Gestes.figure(it.id, 92)}</button>` : ""}
               ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">${I("arrows-shuffle", 18)}</button>` : ""}
             </div>`; }).join("")}
           ${b.note ? `<p class="doux" style="margin-bottom:0">${I("bulb", 16)} ${esc(b.note)}</p>` : ""}
@@ -964,6 +965,7 @@
     const appliquerChoix = (nouveau) => { choix.enregistrer(nouveau); localStorage.removeItem(cocheKey); router(); };
     $("#changer") && ($("#changer").onclick = () => appliquerChoix({ variante: (choix.actuel.variante || 0) + 1, remplacements: {} }));
     $("#annuler") && ($("#annuler").onclick = () => { choix.annuler(); localStorage.removeItem(cocheKey); router(); });
+    $$("[data-zoom-geste]").forEach((b) => (b.onclick = () => b.closest(".exo").classList.toggle("zoom")));
     $$("[data-swap]").forEach((b) => (b.onclick = () => {
       const alt = P.alternatives(p, seance, b.dataset.swap, s.actuel);
       if (!alt.length) return toast("Pas d'autre exercice de ce type compatible avec ton matériel.");
