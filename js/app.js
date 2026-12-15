@@ -421,9 +421,9 @@
     const C2 = 2 * Math.PI * 46, d = (C2 * Math.max(0, Math.min(1, part))).toFixed(1);
     return `<svg viewBox="0 0 112 112" role="img" aria-label="${esc(valeur)} ${esc(legende)}">
       <circle cx="56" cy="56" r="46" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="11"/>
-      ${part > 0 ? `<circle cx="56" cy="56" r="46" fill="none" stroke="${part > 1 ? "#fca5a5" : "#fb923c"}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${d} ${C2.toFixed(1)}" transform="rotate(-90 56 56)"/>` : ""}
+      ${part > 0 ? `<circle cx="56" cy="56" r="46" fill="none" stroke="${part > 1 ? "#fca5a5" : "#FF6B5A"}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${d} ${C2.toFixed(1)}" transform="rotate(-90 56 56)"/>` : ""}
       <text x="56" y="55" text-anchor="middle" fill="#fff" font-size="23" font-weight="800">${esc(valeur)}</text>
-      <text x="56" y="73" text-anchor="middle" fill="#c7d2fe" font-size="10.5">${esc(legende)}</text></svg>`;
+      <text x="56" y="73" text-anchor="middle" fill="#B9D6F2" font-size="10.5">${esc(legende)}</text></svg>`;
   }
 
   const REPAS_JOUR = [
@@ -681,9 +681,9 @@
     if (mini === "accueil") {
       const der = data[data.length - 1], finA = der.x + 42 * 864e5;
       [5, 10].forEach((pc) => { const y = s.depart * (1 - pc / 100); if (y > s.objectif - 0.01 && y > s.actuel - 6) datasets.push({ label: `−${pc} %`, data: [{ x: debut, y }, { x: finA, y }], borderColor: "#818cf8", borderDash: [4, 4], pointRadius: 0, borderWidth: 1.5 }); });
-      if (s.rythme > 0.05) datasets.push({ label: "Tendance", data: [der, { x: finA, y: der.y - s.rythme * 6 }], borderColor: "#fb923c", borderDash: [3, 4], pointRadius: 0, borderWidth: 2 });
+      if (s.rythme > 0.05) datasets.push({ label: "Tendance", data: [der, { x: finA, y: der.y - s.rythme * 6 }], borderColor: "#FF6B5A", borderDash: [3, 4], pointRadius: 0, borderWidth: 2 });
       datasets[0].pointRadius = (c) => (c.dataIndex === data.length - 1 ? 5 : 0);
-      datasets[0].pointBackgroundColor = "#fb923c";
+      datasets[0].pointBackgroundColor = "#FF6B5A";
     }
     if (!mini) {
       datasets.push({ label: "Objectif", data: [{ x: debut, y: s.objectif }, { x: fin, y: s.objectif }], borderColor: "#f59e0b", borderDash: [6, 6], pointRadius: 0, borderWidth: 2 });
