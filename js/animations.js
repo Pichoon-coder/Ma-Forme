@@ -1,75 +1,111 @@
 // =====================================================================
-//  ANIMATIONS DES GESTES : un petit bonhomme articulé qui montre le mouvement
-//  Os de longueur fixe ; bras et jambes placés par cinématique inverse
-//  (on donne la hanche, l'angle du buste, la cheville et la main).
-//  Chaque geste = quelques positions clés, lissées et jouées en boucle.
+//  ANIMATIONS DES GESTES EN 3D : un bonhomme en volume qui montre le mouvement
+//  - Squelette en 3D : x = avant/arrière, y = hauteur (vers le bas), z = côté
+//    (z positif = côté proche de nous). Os de longueur fixe.
+//  - Genoux et coudes placés par cinématique inverse 3D.
+//  - Vue de trois quarts projetée en SVG (dessin du plus loin au plus proche).
+//    On peut faire tourner la vue du doigt (glisser à gauche / à droite).
+//  - Chaque geste = quelques positions clés, lissées et jouées en boucle.
 //  Pour ajouter un exercice : une entrée dans ANIM, puis son id dans GESTE_DE.
 // =====================================================================
 (function () {
-  const OS = { torse: 48, cuisse: 34, tibia: 34, bras: 26, avbras: 24, pied: 13 };
+  const OS = { torse: 48, cuisse: 34, tibia: 34, bras: 26, avbras: 24, pied: 13, cou: 21 };
+  const LARG = { hanche: 9, epaule: 15, pied: 10, main: 17 };
+  const SOL = 182;
   const rad = (d) => (d * Math.PI) / 180;
   const pol = (p, l, a) => [p[0] + l * Math.cos(rad(a)), p[1] + l * Math.sin(rad(a))];
-  // genou ou coude : position du milieu d'une chaîne de 2 os (S → T), plié du côté « bend »
-  function ik(S, T, L1, L2, bend) {
-    const dx = T[0] - S[0], dy = T[1] - S[1], d = Math.min(Math.hypot(dx, dy), L1 + L2 - 0.01);
-    const b = Math.atan2(dy, dx), a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
-    return [S[0] + L1 * Math.cos(b + bend * a), S[1] + L1 * Math.sin(b + bend * a)];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const lon = (a) => Math.hypot(a[0], a[1], a[2]);
+  const nrm = (a) => { const l = lon(a) || 1; return mul(a, 1 / l); };
+
+  // genou ou coude en 3D : chaîne de 2 os de S vers T, plié du côté du vecteur « pole »
+  function ik3(S, T, L1, L2, pole) {
+    const d = sub(T, S), dl = Math.max(0.01, Math.min(lon(d), L1 + L2 - 0.01)), u = nrm(d);
+    const a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + dl * dl - L2 * L2) / (2 * L1 * dl))));
+    let v = sub(pole, mul(u, dot(pole, u)));
+    if (lon(v) < 1e-3) v = Math.abs(u[1]) < 0.9 ? [0, -1, 0] : [1, 0, 0];
+    v = nrm(v);
+    return add(S, add(mul(u, L1 * Math.cos(a)), mul(v, L1 * Math.sin(a))));
   }
-  const tenir = (t, p) => [t, p];
-  // per : durée d'un cycle (ms) · f : sens du regard (1 = droite) · kb / eb : sens de pliage genou / coude
-  // fa : décalage de la jambe du fond · pied : angle du pied · props : décor (chaise, mur…)
-  // k : [moment 0→1, { hip, t (angle du buste), ank, ha (main) ou hr (main relative à l'épaule), tete }]
+  // sens de pliage « comme en 2D » (kb / eb = -1 ou 1) dans le plan avant/arrière
+  const pole2 = (S, T, bend) => [-(T[1] - S[1]) * bend, (T[0] - S[0]) * bend, 0];
+
+  // ---------------- Décor en 3D ----------------
+  const GRIS = "#c9ced6", GRIS_F = "#aeb5bf", BOIS = "#c8a27a", BOIS_F = "#a98559", MUR = "#e3e1db", METAL = "#3c4654";
+  const quad = (pts, c) => ({ q: pts, c });
+  const ligne = (a, b, w, c) => ({ l: [a, b], w, c });
+  function boite(x1, x2, y1, y2, z1, z2, c, cf) {
+    return [
+      quad([[x1, y1, z1], [x2, y1, z1], [x2, y1, z2], [x1, y1, z2]], c),
+      quad([[x1, y1, z2], [x2, y1, z2], [x2, y2, z2], [x1, y2, z2]], cf),
+      quad([[x1, y1, z1], [x2, y1, z1], [x2, y2, z1], [x1, y2, z1]], cf),
+      quad([[x1, y1, z1], [x1, y1, z2], [x1, y2, z2], [x1, y2, z1]], cf),
+      quad([[x2, y1, z1], [x2, y1, z2], [x2, y2, z2], [x2, y2, z1]], cf),
+    ];
+  }
+  // chaise : assise de x1 à x2 à la hauteur y, dossier en x = dos
+  function chaise(x1, x2, y = 149, dos = x1) {
+    const z = 17, p = [...boite(x1, x2, y, y + 4, -z, z, BOIS, BOIS_F)];
+    [[x1 + 3, -z + 3], [x2 - 3, -z + 3], [x1 + 3, z - 3], [x2 - 3, z - 3]].forEach(([x, zz]) => p.push(ligne([x, y + 4, zz], [x, SOL, zz], 3.5, BOIS_F)));
+    p.push(...boite(dos - 2, dos + 2, y - 48, y, -z, z, BOIS, BOIS_F));
+    return p;
+  }
+  const mur = (x) => [{ ...quad([[x, 14, -55], [x, 14, 14], [x, SOL, 14], [x, SOL, -55]], MUR), fond: true }];
+  const banc = (x1, x2, y) => { const p = boite(x1, x2, y, y + 5, -20, 20, BOIS, BOIS_F); [[x1 + 3, -17], [x2 - 3, -17], [x1 + 3, 17], [x2 - 3, 17]].forEach(([x, z]) => p.push(ligne([x, y + 5, z], [x, SOL, z], 3.5, BOIS_F))); return p; };
+  const marche = (x1, x2, y) => boite(x1, x2, y, SOL, -24, 24, GRIS, GRIS_F);
+  const tapis = (x1, x2) => [quad([[x1, SOL - 0.5, -22], [x2, SOL - 0.5, -22], [x2, SOL - 0.5, 22], [x1, SOL - 0.5, 22]], "#9fb9d4")];
+
+  // ---------------- Gestes ----------------
+  // per : durée d'un cycle (ms) · f : sens du regard (1 = vers la droite) · kb / eb : pliage genou / coude
+  // fa : décalage avant/arrière du pied du fond · pied : angle du pied · deco : décor · vue : angle de vue (°)
+  // k : [moment 0→1, { hip, t (angle du buste), ank / ank2 (pied proche / du fond), ha / ha2 (mains)
+  //      ou hr / hr2 (mains par rapport à l'épaule), tete }] — 3e nombre facultatif = position de côté (z)
   const DEBOUT = { hip: [97, 108], t: -88, ank: [98, 176], hr: [40, 12] };
+  const tenir = (t, p) => [t, p];
   const ANIM = {
-    chaise: { per: 4200, fa: 7, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M28 149h50M32 149v31M74 149v31M32 149V98"/>',
+    chaise: { per: 4200, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(30, 76, 149, 32),
       k: [tenir(0, DEBOUT), tenir(0.12, DEBOUT), [0.32, { hip: [82, 127], t: -62, ank: [98, 176], hr: [42, 4] }], [0.46, { hip: [66, 140], t: -76, ank: [98, 176], hr: [40, 8] }], [0.6, { hip: [66, 140], t: -76, ank: [98, 176], hr: [40, 8] }], [0.76, { hip: [82, 127], t: -60, ank: [98, 176], hr: [42, 4] }], tenir(0.92, DEBOUT), tenir(1, DEBOUT)] },
-    squat: { per: 3800, fa: 7, f: 1, kb: -1, eb: 1, pied: 0, props: "",
+    squat: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
       k: [tenir(0, DEBOUT), tenir(0.1, DEBOUT), [0.45, { hip: [74, 140], t: -58, ank: [98, 176], hr: [44, 2] }], [0.58, { hip: [74, 140], t: -58, ank: [98, 176], hr: [44, 2] }], tenir(0.92, DEBOUT), tenir(1, DEBOUT)] },
-    chaise_murale: { per: 5000, fa: 7, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M46 16v166"/>',
+    chaise_murale: { per: 5000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: mur(46),
       k: [[0, { hip: [62, 140], t: -90, ank: [96, 176], hr: [16, 34] }], [0.5, { hip: [62, 139], t: -90, ank: [96, 176], hr: [16, 34], tete: -4 }], [1, { hip: [62, 140], t: -90, ank: [96, 176], hr: [16, 34] }]] },
-    mur: { per: 3600, fa: -5, f: 1, kb: -1, eb: 1, pied: 38, props: '<path d="M182 16v164"/>',
+    mur: { per: 3600, fa: 0, f: 1, kb: -1, eb: 1, pied: 38, deco: mur(182),
       k: [[0, { hip: [97, 120], t: -55, ank: [58, 176], ha: [175, 84] }], [0.12, { hip: [97, 120], t: -55, ank: [58, 176], ha: [175, 84] }], [0.5, { hip: [104, 126], t: -47, ank: [58, 176], ha: [175, 84] }], [0.62, { hip: [104, 126], t: -47, ank: [58, 176], ha: [175, 84] }], [1, { hip: [97, 120], t: -55, ank: [58, 176], ha: [175, 84] }]] },
-    inclinee: { per: 3600, fa: -5, f: 1, kb: -1, eb: 1, pied: 60, props: '<path d="M150 136h56M154 136v44M202 136v44"/>',
+    inclinee: { per: 3600, fa: 0, f: 1, kb: -1, eb: 1, pied: 60, deco: banc(150, 206, 136),
       k: [[0, { hip: [92, 146], t: -29, ank: [40, 176], ha: [168, 131] }], [0.12, { hip: [92, 146], t: -29, ank: [40, 176], ha: [168, 131] }], [0.5, { hip: [98, 152], t: -20, ank: [40, 176], ha: [168, 131] }], [0.62, { hip: [98, 152], t: -20, ank: [40, 176], ha: [168, 131] }], [1, { hip: [92, 146], t: -29, ank: [40, 176], ha: [168, 131] }]] },
-    planche: { per: 4400, fa: -5, f: -1, kb: 1, eb: 1, pied: 96, props: "",
+    planche: { per: 4400, fa: 0, f: -1, kb: 1, eb: 1, pied: 96, deco: tapis(60, 205),
       k: [[0, { hip: [120, 162], t: -168, ank: [186, 176], ha: [97, 178] }], [0.5, { hip: [120, 159], t: -166, ank: [186, 176], ha: [97, 178], tete: -6 }], [1, { hip: [120, 162], t: -168, ank: [186, 176], ha: [97, 178] }]] },
-    pont: { per: 4000, fa: 6, f: -1, kb: -1, eb: 1, pied: 96, props: "",
+    pont: { per: 4000, fa: 0, f: -1, kb: -1, eb: 1, pied: 96, deco: tapis(40, 190),
       k: [[0, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [0.12, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [0.45, { hip: [114, 140], t: 152, ank: [150, 176], ha: [100, 178] }], [0.6, { hip: [114, 140], t: 152, ank: [150, 176], ha: [100, 178] }], [0.92, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }], [1, { hip: [112, 168], t: 178, ank: [150, 176], ha: [100, 178] }]] },
-    // marche sur place : un genou monte, puis l'autre, les bras se balancent
-    marche: { per: 1700, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: "",
+    marche: { per: 1700, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
       k: [[0, { hip: [97, 106], t: -88, ank: [126, 146], ank2: [96, 176], hr: [-10, 46], hr2: [20, 42] }],
         [0.25, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 49], hr2: [5, 49] }],
         [0.5, { hip: [97, 106], t: -88, ank: [97, 176], ank2: [126, 146], hr: [20, 42], hr2: [-10, 46] }],
         [0.75, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 49], hr2: [5, 49] }],
         [1, { hip: [97, 106], t: -88, ank: [126, 146], ank2: [96, 176], hr: [-10, 46], hr2: [20, 42] }]] },
-    // montée de marche
-    step: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M112 156h62v26M112 156v26"/>',
+    step: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: marche(112, 174, 156),
       k: [[0, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }], [0.1, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }],
         [0.42, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }], [0.58, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }],
         [0.9, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }], [1, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }]] },
-    // fente arrière, une main sur un dossier
-    fente: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M150 149h40M154 149v31M186 149v31M154 149V100"/>',
-      k: [[0, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }], [0.1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }],
-        [0.45, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104] }], [0.6, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104] }],
-        [0.92, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }], [1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102] }]] },
-    // étirement des mollets au mur
-    mollets: { per: 5000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M182 16v166"/>',
+    fente: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(152, 190, 149, 154),
+      k: [[0, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102, 12] }], [0.1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102, 12] }],
+        [0.45, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104, 12] }], [0.6, { hip: [88, 132], t: -86, ank: [114, 176], ank2: [44, 172], ha: [154, 104, 12] }],
+        [0.92, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102, 12] }], [1, { hip: [100, 108], t: -88, ank: [104, 176], ank2: [96, 176], ha: [154, 102, 12] }]] },
+    mollets: { per: 5000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: mur(182),
       k: [[0, { hip: [110, 112], t: -72, ank: [142, 176], ank2: [62, 176], ha: [176, 78] }], [0.5, { hip: [116, 114], t: -70, ank: [142, 176], ank2: [62, 176], ha: [176, 78], tete: -4 }], [1, { hip: [110, 112], t: -72, ank: [142, 176], ank2: [62, 176], ha: [176, 78] }]] },
-    // étirement avant de cuisse : talon vers la fesse, main au mur
-    cuisse: { per: 5000, fa: 0, f: 1, kb: -1, eb: -1, pied: 0, props: '<path d="M160 16v166"/>',
+    cuisse: { per: 5000, fa: 0, f: 1, kb: -1, eb: -1, pied: 0, deco: mur(160),
       k: [[0, { hip: [100, 108], t: -88, ank: [74, 128], ank2: [102, 176], ha: [76, 124], ha2: [156, 80] }], [0.5, { hip: [100, 108], t: -86, ank: [72, 124], ank2: [102, 176], ha: [74, 120], ha2: [156, 80], tete: -3 }], [1, { hip: [100, 108], t: -88, ank: [74, 128], ank2: [102, 176], ha: [76, 124], ha2: [156, 80] }]] },
-    // étirement arrière de cuisse assis au bord de la chaise
-    ischios: { per: 5200, fa: 0, f: 1, kb: -1, eb: 1, pied: -70, props: '<path d="M40 149h50M44 149v31M86 149v31M44 149V98"/>',
+    ischios: { per: 5200, fa: 0, f: 1, kb: -1, eb: 1, pied: -70, deco: chaise(42, 88, 149, 44),
       k: [[0, { hip: [78, 140], t: -70, ank: [146, 172], ank2: [104, 176], ha: [124, 150] }], [0.5, { hip: [78, 140], t: -48, ank: [146, 172], ank2: [104, 176], ha: [138, 158] }], [1, { hip: [78, 140], t: -70, ank: [146, 172], ank2: [104, 176], ha: [124, 150] }]] },
-    // cercles des bras (mouvement continu)
-    bras: { per: 2600, lin: true, fa: 6, f: 1, kb: -1, eb: 1, pied: 0, props: "",
-      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = (i / 8) * 360 - 90, h = [Math.cos(rad(a)) * 46, Math.sin(rad(a)) * 46]; return [i / 8, { hip: [97, 108], t: -88, ank: [98, 176], hr: h, hr2: [-h[0], h[1]] }]; }) },
-    // rotations du bassin, mains sur les hanches
-    bassin: { per: 3000, fa: 6, f: 1, kb: -1, eb: 1, pied: 0, props: "",
-      k: [[0, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }], [0.25, { hip: [104, 108], t: -94, ank: [98, 176], ha: [110, 112] }], [0.5, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }], [0.75, { hip: [90, 108], t: -82, ank: [98, 176], ha: [96, 112] }], [1, { hip: [97, 108], t: -88, ank: [98, 176], ha: [104, 112] }]] },
-    // respiration : assis, une main sur le ventre
-    respiration: { per: 6000, fa: 7, f: 1, kb: -1, eb: 1, pied: 0, props: '<path d="M28 149h50M32 149v31M74 149v31M32 149V98"/>',
-      k: [[0, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128] }], [0.4, { hip: [66, 140], t: -94, ank: [104, 176], ha: [82, 126], tete: -6 }], [1, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128] }]] },
+    bras: { per: 2600, lin: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 55,
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = (i / 8) * 360 - 90, h = [Math.cos(rad(a)) * 44, Math.sin(rad(a)) * 44]; return [i / 8, { hip: [97, 108], t: -88, ank: [98, 176], hr: [h[0], h[1], 26], hr2: [h[0], h[1], -26] }]; }) },
+    bassin: { per: 3000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 50,
+      k: [[0, { hip: [97, 108, 0], t: -88, ank: [98, 176], ha: [102, 112, 14], ha2: [102, 112, -14] }], [0.25, { hip: [104, 108, 0], t: -94, ank: [98, 176], ha: [108, 112, 14], ha2: [108, 112, -14] }], [0.5, { hip: [97, 108, 7], t: -88, ank: [98, 176], ha: [102, 112, 21], ha2: [102, 112, -7] }], [0.75, { hip: [90, 108, 0], t: -82, ank: [98, 176], ha: [94, 112, 14], ha2: [94, 112, -14] }], [1, { hip: [97, 108, 0], t: -88, ank: [98, 176], ha: [102, 112, 14], ha2: [102, 112, -14] }]] },
+    respiration: { per: 6000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(30, 76, 149, 32),
+      k: [[0, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128, 6] }], [0.4, { hip: [66, 140], t: -94, ank: [104, 176], ha: [82, 126, 6], tete: -6 }], [1, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128, 6] }]] },
   };
   // exercice (id de exercices.js) → geste
   const GESTE_DE = {
@@ -81,53 +117,137 @@
     rotations_bassin: "bassin", respiration: "respiration",
   };
 
+  // ---------------- Interpolation des positions clés ----------------
   const ease = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
+  const CLES = ["hip", "ank", "ank2", "ha", "ha2", "hr", "hr2"];
   function pose(A, u) {
     const K = A.k; let i = 0;
     while (i < K.length - 2 && u > K[i + 1][0]) i++;
     const [t0, a] = K[i], [t1, b] = K[i + 1], x0 = Math.max(0, Math.min(1, (u - t0) / (t1 - t0 || 1))), x = A.lin ? x0 : ease(x0);
-    const m = (p, q) => p + (q - p) * x, mm = (p, q) => (p && q ? [m(p[0], q[0]), m(p[1], q[1])] : p || q);
-    return { hip: mm(a.hip, b.hip), t: m(a.t, b.t), ank: mm(a.ank, b.ank), ha: mm(a.ha, b.ha), hr: mm(a.hr, b.hr), ank2: mm(a.ank2, b.ank2), ha2: mm(a.ha2, b.ha2), hr2: mm(a.hr2, b.hr2), tete: m(a.tete || 0, b.tete || 0) };
+    const m = (p, q) => p + (q - p) * x;
+    const mm = (p, q) => (p && q ? p.map((v, j) => (q[j] === undefined ? v : m(v, q[j]))) : p || q);
+    const P = { t: m(a.t, b.t), tete: m(a.tete || 0, b.tete || 0) };
+    CLES.forEach((c) => (P[c] = mm(a[c], b[c])));
+    return P;
   }
-  const PEAU = "#f1bf98", SHORT = "var(--logo)", MAILLOT = "var(--accent)", CHAUS = "#2a2a36", CHEV = "#3b2a20";
-  const seg = (a, b, c, w) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}"/>`;
-  const mid = (a, b, r) => [a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r];
 
-  function poser(svg, u) {
-    const A = ANIM[svg.dataset.geste]; if (!A) return;
-    const P = pose(A, u), f = A.f;
-    const hip = P.hip, sh = pol(hip, OS.torse, P.t), hd = pol(sh, 21, P.t + P.tete * f);
-    const ha = P.ha || [sh[0] + P.hr[0], sh[1] + P.hr[1]];
-    const membre = (hipP, ankP, haP, loin) => {
-      const kn = ik(hipP, ankP, OS.cuisse, OS.tibia, A.kb), el = ik(sh, haP, OS.bras, OS.avbras, A.eb), toe = pol(ankP, OS.pied, f > 0 ? A.pied : 180 - A.pied);
-      const o = loin ? ' opacity=".5"' : "";
-      return {
-        jambe: `<g${o}>${seg(hipP, kn, PEAU, 11)}${seg(hipP, mid(hipP, kn, 0.55), SHORT, 14)}${seg(kn, ankP, PEAU, 10)}${seg(ankP, toe, CHAUS, 9)}</g>`,
-        bras: `<g${o}>${seg(sh, el, PEAU, 9)}${seg(sh, mid(sh, el, 0.45), MAILLOT, 12)}${seg(el, haP, PEAU, 8)}<circle cx="${haP[0].toFixed(1)}" cy="${haP[1].toFixed(1)}" r="5" fill="${PEAU}"/></g>`,
-      };
+  // ---------------- Squelette 3D ----------------
+  function squelette(A, P) {
+    const f = A.f, hz = P.hip[2] || 0;
+    const bassin = [P.hip[0], P.hip[1], hz];
+    const sh2 = pol(P.hip, OS.torse, P.t), cou = [sh2[0], sh2[1], hz];
+    const tete2 = pol(sh2, OS.cou, P.t + P.tete * f), tete = [tete2[0], tete2[1], hz];
+    const cote = (s) => {
+      const H = [bassin[0], bassin[1], hz + s * LARG.hanche], S = [cou[0], cou[1], hz + s * LARG.epaule];
+      const ak = s > 0 ? P.ank : P.ank2 || [P.ank[0] + A.fa * f, P.ank[1]];
+      const ank = [ak[0], ak[1], ak[2] !== undefined ? ak[2] : hz + s * LARG.pied];
+      // main : absolue (ha), relative à l'épaule (hr), sinon copie de la main proche
+      let src = s > 0 ? P.ha || null : P.ha2 || null, rel = s > 0 ? P.hr : P.hr2;
+      if (s < 0 && !src && !rel) { if (P.ha) src = [P.ha[0], P.ha[1], P.ha[2] !== undefined ? -P.ha[2] : undefined]; else rel = P.hr && [P.hr[0], P.hr[1], P.hr[2] !== undefined ? -P.hr[2] : undefined]; }
+      const main = src ? [src[0], src[1], src[2] !== undefined ? src[2] : s * LARG.main] : [cou[0] + rel[0], cou[1] + rel[1], rel[2] !== undefined ? hz + rel[2] : hz + s * LARG.main];
+      const genou = ik3(H, ank, OS.cuisse, OS.tibia, add(pole2(H, ank, A.kb), [0, 0, s * 2]));
+      const coude = ik3(S, main, OS.bras, OS.avbras, add(pole2(S, main, A.eb), [0, 0, s * 6]));
+      const o2 = pol(ank, OS.pied, f > 0 ? A.pied : 180 - A.pied), orteil = [o2[0], o2[1], ank[2]];
+      return { H, S, genou, ank, orteil, coude, main };
     };
-    const ank2 = P.ank2 || [P.ank[0] + A.fa * f, P.ank[1]];
-    const ha2 = P.ha2 || (P.hr2 ? [sh[0] + P.hr2[0], sh[1] + P.hr2[1]] : [ha[0] - 4 * f, ha[1] + 5]);
-    const loin = membre([hip[0] - 3 * f, hip[1]], ank2, ha2, true), pres = membre(hip, P.ank, ha, false);
-    const up = P.t + P.tete * f, eye = pol(pol(hd, 5.5, up + 90 * f), -2.5, up);
-    const arc = (a1, a2, r) => { const p1 = pol(hd, r, a1), p2 = pol(hd, r, a2); return `<path d="M${p1[0].toFixed(1)} ${p1[1].toFixed(1)}A${r} ${r} 0 0 ${f > 0 ? 0 : 1} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" stroke="${CHEV}" stroke-width="7"/>`; };
-    svg.querySelector("[data-corps]").innerHTML = loin.jambe + loin.bras +
-      seg(pol(sh, 4, P.t + 180), hip, MAILLOT, 22) + seg(hip, pol(hip, 6, P.t), SHORT, 19) + seg(sh, pol(sh, 9, P.t), PEAU, 8) +
-      pres.jambe + `<circle cx="${hd[0].toFixed(1)}" cy="${hd[1].toFixed(1)}" r="12.5" fill="${PEAU}" stroke="none"/>` + arc(up + 30 * f, up - 115 * f, 10) +
-      `<circle cx="${eye[0].toFixed(1)}" cy="${eye[1].toFixed(1)}" r="1.8" fill="${CHAUS}" stroke="none"/>` + pres.bras;
+    return { bassin, cou, tete, f, pres: cote(1), loin: cote(-1) };
   }
 
+  // ---------------- Caméra et dessin ----------------
+  const C = { peau: ["#F1BF98", "#D9A27C"], maillot: ["#FF6B5A", "#D94E3F"], short: ["#0E3B66", "#0A2A49"], chaus: ["#2A2A36", "#1c1c25"], chev: "#3b2a20" };
+  function camera(yaw) {
+    const cy = Math.cos(rad(yaw)), sy = Math.sin(rad(yaw)), PITCH = rad(18), sp = Math.sin(PITCH), cp = Math.cos(PITCH);
+    return (p) => {
+      const dx = p[0] - 110, z = p[2];
+      const X = dx * cy - z * sy, D = dx * sy + z * cy;
+      return [110 + X, SOL + (p[1] - SOL) * cp + D * sp * 0.6, D];
+    };
+  }
+  const fx = (n) => n.toFixed(1);
+  const solPts = (pr) => [[14, -46], [206, -46], [206, 46], [14, 46]].map(([x, z]) => pr([x, SOL, z]).slice(0, 2).map(fx).join(",")).join(" ");
+  function dessiner(svg, A, P, yaw) {
+    const pr = camera(yaw), sq = squelette(A, P), prims = [];
+    const seg = (a, b, w, c) => prims.push({ l: [a, b], w, c });
+    (A.deco || []).forEach((d) => prims.push({ ...d, deco: true }));
+    [["loin", 1], ["pres", 0]].forEach(([k, i]) => {
+      const m = sq[k];
+      seg(m.H, m.genou, 13, C.short[i]);
+      seg(m.genou, m.ank, 10, C.peau[i]);
+      seg(m.ank, m.orteil, 8, C.chaus[i]);
+      seg(m.S, m.coude, 10.5, C.maillot[i]);
+      seg(m.coude, m.main, 8, C.peau[i]);
+      prims.push({ b: m.main, r: 4.6, c: C.peau[i] });
+    });
+    const P1 = sq.pres, P2 = sq.loin;
+    prims.push({ q: [P2.H, P1.H, P1.S, P2.S], c: C.maillot[0], corps: true, w: 10 });
+    prims.push({ q: [P2.H, P1.H, add(P1.H, mul(sub(P1.S, P1.H), 0.18)), add(P2.H, mul(sub(P2.S, P2.H), 0.18))], c: C.short[0], corps: true, w: 10, dz: 0.2 });
+    seg(sq.cou, add(sq.cou, mul(sub(sq.tete, sq.cou), 0.5)), 7, C.peau[0]);
+    prims.push({ tete: true });
+    if (A.charge) A.charge(sq, prims);
+
+    const prof = (pts) => pts.reduce((t, p) => t + pr(p)[2], 0) / pts.length;
+    prims.forEach((o) => {
+      o.d = o.tete ? pr(sq.tete)[2] + 0.5 : o.q ? prof(o.q) + (o.dz || 0) : o.l ? prof(o.l) : prof([o.b]);
+      if (o.deco && o.q) o.d -= 0.5;
+      if (o.fond) o.d = -1e9;
+    });
+    prims.sort((a, b) => a.d - b.d);
+    let h = "";
+    for (const o of prims) {
+      if (o.q) {
+        const pts = o.q.map((p) => pr(p).slice(0, 2).map(fx).join(",")).join(" ");
+        h += o.corps ? `<polygon points="${pts}" fill="${o.c}" stroke="${o.c}" stroke-width="${o.w}" stroke-linejoin="round"/>`
+          : `<polygon points="${pts}" fill="${o.c}" stroke="rgba(14,34,56,.2)" stroke-width=".8" stroke-linejoin="round"/>`;
+      } else if (o.l) {
+        const a = pr(o.l[0]), b = pr(o.l[1]), xy = `x1="${fx(a[0])}" y1="${fx(a[1])}" x2="${fx(b[0])}" y2="${fx(b[1])}"`;
+        if (!o.deco) h += `<line ${xy} stroke="rgba(14,34,56,.3)" stroke-width="${o.w + 2.4}"/>`;
+        h += `<line ${xy} stroke="${o.c}" stroke-width="${o.w}"/>`;
+      } else if (o.b) {
+        const a = pr(o.b); h += `<circle cx="${fx(a[0])}" cy="${fx(a[1])}" r="${o.r}" fill="${o.c}"/>`;
+      } else if (o.tete) h += teteSVG(sq, pr, svg.dataset.n);
+    }
+    const om = pr([sq.bassin[0], SOL, sq.bassin[2]]);
+    svg.querySelector("[data-ombre]").setAttribute("cx", fx(om[0]));
+    svg.querySelector("[data-ombre]").setAttribute("cy", fx(om[1] + 1));
+    svg.querySelector("[data-corps]").innerHTML = h;
+  }
+  function teteSVG(sq, pr, n) {
+    const c = pr(sq.tete), f = sq.f;
+    const haut = nrm(sub(sq.tete, sq.cou));                      // axe du buste
+    const visage = [-haut[1] * f, haut[0] * f, 0];               // devant le visage
+    const cheveux = pr(add(sq.tete, add(mul(visage, -4.5), mul(haut, 4.5))));
+    let h = `<circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="13.8" fill="rgba(14,34,56,.3)"/><circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="12.5" fill="url(#g-peau${n})"/>`;
+    h += `<circle cx="${fx(cheveux[0])}" cy="${fx(cheveux[1])}" r="9.6" fill="${C.chev}"/>`;
+    [1, -1].forEach((s) => {
+      const p = pr(add(add(sq.tete, mul(visage, 10.5)), add([0, 0, s * 4.5], mul(haut, 1.5))));
+      if (p[2] > c[2] + 1) h += `<circle cx="${fx(p[0])}" cy="${fx(p[1])}" r="1.7" fill="${C.chaus[0]}"/>`;
+    });
+    return h;
+  }
+
+  // ---------------- Composant ----------------
   const geste = (id) => GESTE_DE[id] || (ANIM[id] ? id : null);
+  let nId = 0;
   function figure(id, taille = 160) {
     const g = geste(id); if (!g) return "";
-    return `<svg class="geste" data-geste="${g}" viewBox="0 0 220 200" width="${taille}" height="${Math.round((taille * 200) / 220)}" role="img" aria-label="Animation du mouvement">
-      <g fill="none" stroke="var(--doux)" stroke-width="4" stroke-linecap="round" opacity=".45"><path d="M8 182h204"/>${ANIM[g].props}</g>
-      <g data-corps stroke-linecap="round" stroke-linejoin="round" fill="none"></g></svg>`;
+    const n = ++nId, vue = ANIM[g].vue ?? 32;
+    return `<svg class="geste" data-geste="${g}" data-vue="${vue}" data-n="${n}" viewBox="0 0 220 210" width="${taille}" height="${Math.round((taille * 210) / 220)}" role="img" aria-label="Animation 3D du mouvement, glisser pour tourner" style="touch-action:pan-y">
+      <defs><radialGradient id="g-peau${n}" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#FAD4B4"/><stop offset="1" stop-color="#E3A982"/></radialGradient>
+      <radialGradient id="g-ombre${n}"><stop offset="0" stop-color="rgba(14,34,56,.3)"/><stop offset="1" stop-color="rgba(14,34,56,0)"/></radialGradient></defs>
+      <polygon data-sol points="${solPts(camera(vue))}" fill="rgba(14,59,102,.07)" stroke="rgba(14,59,102,.14)"/>
+      <ellipse data-ombre cx="110" cy="${SOL + 2}" rx="34" ry="8" fill="url(#g-ombre${n})"/>
+      <g data-corps stroke-linecap="round" stroke-linejoin="round"></g></svg>`;
   }
 
   // une seule boucle pour toutes les animations à l'écran (rien ne tourne s'il n'y en a pas)
-  const calme = matchMedia("(prefers-reduced-motion: reduce)");
+  const calme = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   let tourne = false;
+  function poser(svg, u) {
+    const A = ANIM[svg.dataset.geste]; if (!A) return;
+    const yaw = Number(svg.dataset.vue);
+    if (svg.dataset.vueSol !== String(yaw)) { svg.querySelector("[data-sol]").setAttribute("points", solPts(camera(yaw))); svg.dataset.vueSol = String(yaw); }
+    dessiner(svg, A, pose(A, u), yaw);
+  }
   function boucle(ms) {
     const svgs = document.querySelectorAll("svg[data-geste]");
     if (!svgs.length) { tourne = false; return; }
@@ -135,7 +255,27 @@
     requestAnimationFrame(boucle);
   }
   function animer() { if (!tourne) { tourne = true; requestAnimationFrame(boucle); } }
-  new MutationObserver(() => { if (document.querySelector("svg[data-geste]")) animer(); }).observe(document.body, { childList: true, subtree: true });
+  if (typeof MutationObserver !== "undefined" && document.body) new MutationObserver(() => { if (document.querySelector("svg[data-geste]")) animer(); }).observe(document.body, { childList: true, subtree: true });
+
+  // glisser horizontalement sur une animation = tourner autour du bonhomme
+  if (document.addEventListener) {
+    let drag = null;
+    document.addEventListener("pointerdown", (e) => {
+      const svg = e.target.closest?.("svg[data-geste]"); if (!svg) return;
+      drag = { svg, x: e.clientX, v: Number(svg.dataset.vue), bouge: false };
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 6) drag.bouge = true;
+      if (drag.bouge) drag.svg.dataset.vue = String(Math.round(Math.max(-90, Math.min(90, drag.v + dx * 0.7))));
+    });
+    const fin = () => { if (drag?.bouge) { const s = drag.svg; s.dataset.glisse = "1"; setTimeout(() => delete s.dataset.glisse, 60); } drag = null; };
+    document.addEventListener("pointerup", fin);
+    document.addEventListener("pointercancel", fin);
+    // un glissement ne compte pas comme un toucher (agrandir la vignette)
+    document.addEventListener("click", (e) => { const svg = e.target.closest?.("svg[data-geste]"); if (svg?.dataset.glisse) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
 
   window.Gestes = { figure, existe: (id) => !!geste(id), animer, poser, ANIM, GESTE_DE };
 })();
