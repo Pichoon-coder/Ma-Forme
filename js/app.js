@@ -104,15 +104,15 @@
   const ONGLET_DE = (page) =>
     page === "accueil" ? "accueil"
     : ["repas", "courses", "placard"].includes(page) || page.startsWith("menus") ? "manger"
-    : ["sport", "guidee", "chrono"].includes(page) ? "bouger"
+    : ["sport", "guidee", "chrono", "activite"].includes(page) ? "bouger"
     : ["poids", "bilan", "regularite"].includes(page) ? "progres"
     : page.startsWith("profil") ? "profil" : "accueil";
   const SOUS_ONGLETS = {
-    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses", (pg) => pg === "courses" || pg === "placard"]],
-    bouger: [["sport", "Séance", (pg) => pg === "sport" || pg === "guidee"], ["chrono", "Minuteur"]],
+    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses"], ["placard", "Placard"]],
+    bouger: [["sport", "Séance", (pg) => pg === "sport" || pg === "guidee" || pg === "chrono"], ["activite", "Activité"]],
     progres: [["poids", "Poids"], ["bilan", "Bilan"], ["regularite", "Régularité"]],
   };
-  const TITRES = { manger: "Manger", bouger: "Bouger", progres: "Progrès", profil: "Profil" };
+  const TITRES = { manger: "Manger", bouger: "Bouger", progres: "Progrès", profil: "Moi" };
 
   // ---------------- Objectifs choisis (modules) ----------------
   // poids = suivi du poids, sport = séances et activité, repas = menus/courses/placard, cal = journal des calories.
@@ -126,7 +126,7 @@
   const modulesChoisis = (p = etat.profil) => Array.isArray(p?.modules) && p.modules.length ? p.modules : MODULES.map((m) => m.id);
   const mod = (id, p) => modulesChoisis(p).includes(id);
   // sous-onglet visible selon les objectifs
-  const SOUS_MODULE = { "menus-semaine": () => mod("repas"), repas: () => mod("cal"), courses: () => mod("repas"), sport: () => mod("sport"), chrono: () => mod("sport"), poids: () => mod("poids"), bilan: () => true, regularite: () => mod("cal") || mod("sport") };
+  const SOUS_MODULE = { "menus-semaine": () => mod("repas"), repas: () => mod("cal"), courses: () => mod("repas"), placard: () => mod("repas"), sport: () => mod("sport"), activite: () => mod("sport"), poids: () => mod("poids"), bilan: () => true, regularite: () => mod("cal") || mod("sport") };
   const sousOnglets = (onglet) => (SOUS_ONGLETS[onglet] || []).filter(([pg]) => (SOUS_MODULE[pg] || (() => true))());
   function majBarre() {
     const vis = {
@@ -194,7 +194,7 @@
     const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
     Defil.verrou = true;
     Defil.page = page;
-    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: () => window.EcranCourses.afficher(), placard: () => window.EcranCourses.placard(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
+    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, activite: ecranActivite, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: () => window.EcranCourses.afficher(), placard: () => window.EcranCourses.placard(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
     restaurerDefil(cible);
   }
@@ -380,7 +380,7 @@
       }
     }
     const sante = (etat.sante || []).find((x) => x.date === auj);
-    const lienMontre = montreReliee(p) ? LIEN_SYNCHRO : "#profil-garmin";
+    const lienMontre = montreReliee(p) ? LIEN_SYNCHRO : "#profil-appareils";
     const objPas = C.objectifPas || OBJECTIF_PAS;
     const pts = s.pts, der = pts[pts.length - 1], avant = pts[pts.length - 2];
     const dPoids = avant ? der.poids - avant.poids : null;
@@ -757,7 +757,7 @@
   function cartePas(jours, auj) {
     const p = etat.profil, obj = C.objectifPas || OBJECTIF_PAS;
     const pas = jours.map((j) => Number((etat.sante || []).find((x) => x.date === j)?.pas || 0));
-    const lien = montreReliee(p) ? `<a data-synchro href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-garmin">Relier ma montre</a>`;
+    const lien = montreReliee(p) ? `<a data-synchro href="${LIEN_SYNCHRO}">Synchroniser</a>` : `<a href="#profil-appareils">Relier ma montre</a>`;
     if (!pas.some(Boolean)) return `<div class="titre-section"><h2>Pas de la semaine</h2>${lien}</div>
       <div class="carte doux">Aucun pas reçu cette semaine. ${montreReliee(p) ? "Lance la synchronisation de ta montre." : "Relie Garmin Connect ou l'app Santé de l'iPhone (Profil)."}</div>`;
     const max = Math.max(obj * 1.2, ...pas), yv = (v) => 128 - (v / max) * 108;
@@ -825,6 +825,7 @@
           ${choix.historique.length ? `<button class="bouton petit secondaire" id="annuler" type="button">${I("arrow-back-up", 18)} Revenir en arrière</button>` : ""}
         </div>` : ""}
         ${seance.type !== "repos" ? `<button class="bouton" id="guidee">${I("player-play", 20)} Lancer la séance guidée (chrono)</button>` : ""}
+        <a class="bouton secondaire" href="#chrono" style="margin-top:8px">${I("stopwatch", 20)} Minuteur libre (intervalles)</a>
       </div>
 
       ${seance.blocs.map((b) => `
@@ -966,8 +967,9 @@
     { id: "programme", icone: "barbell", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
     { id: "calories", icone: "tools-kitchen-2", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
     { id: "menus", icone: "chef-hat", titre: "Repas & goûts", resume: () => window.EcranMenus.resume() },
-    { id: "garmin", icone: "refresh", titre: "Garmin Connect", resume: (p) => p.garmin_relie ? `Relié · synchro ${p.garmin_synchro ? dateFr(p.garmin_synchro.slice(0, 10), { day: "numeric", month: "short" }) : "à venir"}` : "Non relié" },
-    { id: "montre", icone: "device-watch", titre: "Montre & app Santé", resume: (p) => {
+    { id: "appareils", icone: "device-watch", titre: "Appareils connectés", resume: (p) => [p.garmin_relie ? "Garmin relié" : null, santeActif(p) ? "raccourci Santé" : null].filter(Boolean).join(" · ") || "Aucun appareil relié", page: true },
+    { id: "garmin", cache: true, icone: "refresh", titre: "Garmin Connect", resume: (p) => p.garmin_relie ? `Relié · synchro ${p.garmin_synchro ? dateFr(p.garmin_synchro.slice(0, 10), { day: "numeric", month: "short" }) : "à venir"}` : "Non relié" },
+    { id: "montre", cache: true, icone: "device-watch", titre: "Montre & app Santé", resume: (p) => {
       if (!p.cle_sante) return "Non configurée";
       if (p.raccourci_sante === false) return "Raccourci désactivé";
       const der = (etat.sante || []).slice(-1)[0];
@@ -1026,6 +1028,62 @@
     dessiner();
   }
 
+  function ecranAppareils() {
+    const p = etat.profil;
+    const ligne = (sct) => `<a href="#profil-${sct.id}" class="menu-ligne">
+        <span class="menu-icone" aria-hidden="true">${I(sct.icone, 22)}</span>
+        <span style="flex:1"><b>${sct.titre}</b><br><span class="doux">${esc(sct.resume(p))}</span></span>
+        <span aria-hidden="true" class="doux">›</span></a>`;
+    ecran.innerHTML = `<div class="ligne" style="margin:6px 0 4px"><a href="#profil" class="bouton petit secondaire" style="flex:none">‹ Profil</a></div>
+      <h2>Appareils connectés</h2>
+      <p class="doux" style="margin:0 4px 10px">Ta montre envoie tes pas et tes activités. Garmin Connect est synchronisé tout seul chaque soir ; le raccourci Santé de l'iPhone sert de solution de secours.</p>
+      <nav class="menu-profil">${SECTIONS_PROFIL.filter((x) => x.id === "garmin" || x.id === "montre").map(ligne).join("")}</nav>`;
+  }
+
+  // ================================================================
+  //  BOUGER › ACTIVITÉ : pas, activités de la montre et saisies, sur 7 jours
+  // ================================================================
+  function ecranActivite() {
+    const p = etat.profil, auj = aujourdhui(), objPas = C.objectifPas || OBJECTIF_PAS;
+    const jours = [...Array(7)].map((_, i) => ajouterJours(auj, -i));
+    const sante = (d) => (etat.sante || []).find((x) => x.date === d) || {};
+    const sa = sante(auj), maxPas = Math.max(objPas, ...jours.map((d) => Number(sante(d).pas) || 0));
+    const lettres = ["D", "L", "M", "M", "J", "V", "S"];
+    const barres = jours.slice().reverse().map((d, i) => {
+      const v = Number(sante(d).pas) || 0, h = Math.round((v / maxPas) * 100);
+      return `<rect x="${6 + i * 46}" y="${110 - h}" width="32" height="${Math.max(v ? 3 : 0, h)}" rx="6" fill="${v >= objPas ? "var(--accent)" : "var(--principal)"}" ${d === auj ? "" : 'opacity=".75"'}/>
+        <text x="${22 + i * 46}" y="128" text-anchor="middle" font-size="12" fill="var(--doux)" ${d === auj ? 'font-weight="700"' : ""}>${lettres[new Date(d + "T12:00:00").getDay()]}</text>`;
+    }).join("");
+    const yObj = 110 - Math.round((objPas / maxPas) * 100);
+    const liste = jours.map((d) => {
+      const acts = (etat.activites || []).filter((a) => a.date === d && a.type !== "montre");
+      const seance = etat.seances.find((x) => x.date === d && x.terminee);
+      if (!acts.length && !seance) return "";
+      return `<div class="titre-section" style="margin-top:14px"><h3 style="margin:0">${d === auj ? "Aujourd'hui" : dateFr(d, { weekday: "long", day: "numeric", month: "short" })}</h3></div>
+        <div class="carte">${seance ? `<div class="entree"><div style="flex:1"><div>${I("barbell", 16)} Séance « ${esc(seance.contenu?.titre || "du programme")} »</div><div class="doux">${seance.duree_min || "?"} min</div></div></div>` : ""}
+        ${acts.map((a) => `<div class="entree"><div style="flex:1"><div>${a.source === "garmin" ? I("device-watch", 16) + " " : ""}${esc(a.nom)}</div><div class="doux">${a.minutes} min${Number(a.kcal) > 0 ? ` · ${Math.round(a.kcal)} kcal montre` : ""}${a.distance_m ? ` · ${(a.distance_m / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km` : ""}</div></div></div>`).join("")}</div>`;
+    }).join("");
+    ecran.innerHTML = `
+      <div class="carte mise-en-avant">
+        <div class="doux">Pas aujourd'hui</div>
+        <div class="grand">${sa.pas ? Number(sa.pas).toLocaleString("fr-FR") : "—"}</div>
+        <div class="barre"><div style="width:${Math.min(100, ((Number(sa.pas) || 0) / objPas) * 100)}%"></div></div>
+        <div class="kcal-ligne"><span><b>${objPas.toLocaleString("fr-FR")}</b><br>objectif</span><span><b>${sa.minutes_exercice ?? "—"}</b><br>min intensives</span><span><b>${sa.kcal_actives ?? "—"}</b><br>kcal actives</span></div>
+      </div>
+      <div class="ligne" style="gap:8px;margin:10px 0">
+        <button class="bouton petit" id="act-ajout">${I("plus", 16)} Activité</button>
+        <button class="bouton petit secondaire" id="act-pas">${I("walk", 16)} Pas</button>
+        ${montreReliee(p) ? `<a class="bouton petit secondaire" data-synchro href="${LIEN_SYNCHRO}">${I("refresh", 16)} Synchro</a>` : `<a class="bouton petit secondaire" href="#profil-appareils">${I("device-watch", 16)} Relier</a>`}
+      </div>
+      <div class="carte"><h3 style="margin-top:0">Mes pas sur 7 jours</h3>
+        <svg viewBox="0 0 330 135" class="svg-large" role="img" aria-label="Pas des 7 derniers jours">
+          <line x1="0" x2="330" y1="${yObj}" y2="${yObj}" stroke="var(--accent)" stroke-dasharray="4 4" stroke-width="1.5"/>${barres}</svg>
+        <div class="doux">Ligne pointillée : objectif de ${objPas.toLocaleString("fr-FR")} pas.</div></div>
+      ${liste || `<p class="doux centre" style="margin-top:20px">Aucune activité cette semaine. Relie ta montre ou ajoute une marche avec le bouton « Activité ».</p>`}`;
+    $("#act-ajout").onclick = () => window.Ajout.activite();
+    $("#act-pas").onclick = () => window.Ajout.pas();
+  }
+
   function menuProfil() {
     const p = etat.profil;
     ecran.innerHTML = `
@@ -1039,7 +1097,7 @@
           <div><b>${(p.jours_sport || []).length}</b><div class="doux">séances / sem.</div></div>
         </div>
       </div>
-      <nav class="menu-profil">${SECTIONS_PROFIL.filter((sct) => !({ programme: "sport", menus: "repas" })[sct.id] || mod(({ programme: "sport", menus: "repas" })[sct.id])).map((sct) => `
+      <nav class="menu-profil">${SECTIONS_PROFIL.filter((sct) => !sct.cache).filter((sct) => !({ programme: "sport", menus: "repas" })[sct.id] || mod(({ programme: "sport", menus: "repas" })[sct.id])).map((sct) => `
         <a href="${sct.lien || "#profil-" + sct.id}" class="menu-ligne">
           <span class="menu-icone" aria-hidden="true">${I(sct.icone, 22)}</span>
           <span style="flex:1"><b>${sct.titre}</b><br><span class="doux">${esc(sct.resume(p))}</span></span>
@@ -1050,6 +1108,7 @@
 
   function ecranProfil(premiere, section) {
     if (!premiere && !section) return menuProfil();
+    if (section === "appareils") return ecranAppareils();
     const p = etat.profil || { jour_pesee: 1, niveau: "sedentaire", lieu: "maison", jours_sport: [1, 3, 5], duree_seance: 45, limitations: [], materiel_maison: ["chaise", "exterieur"], materiel_salle: ["velo", "tapis_course", "elliptique", "presse", "chest_press", "tirage_vertical", "rowing_machine", "halteres", "exterieur"] };
     document.getElementById("onglets").hidden = premiere;
     const voir = (k) => premiere || section === k;
@@ -1604,7 +1663,7 @@
     const derniers = (etat.sante || []).slice(-7).reverse();
     const coupe = !!p.cle_sante && p.raccourci_sante === false;
     ecran.innerHTML = `
-      <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil" style="flex:none">‹ Profil</a><span></span></div>
+      <div class="ligne" style="margin:6px 0 4px"><a class="bouton petit secondaire" href="#profil-appareils" style="flex:none">‹ Appareils</a><span></span></div>
       <h2 class="titre-ico">${I(sct.icone, 24)} ${sct.titre}</h2>
       ${!dispo ? `<div class="alerte">Relance le script <b>supabase/installation.sql</b> dans Supabase (SQL Editor) pour activer cette page.</div>` : coupe ? `
       <div class="carte">

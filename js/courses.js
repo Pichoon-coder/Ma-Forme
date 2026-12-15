@@ -128,10 +128,8 @@
     catch (e) { toast(/placard/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer ton placard." : "Erreur : " + e.message, 6000); }
   }
 
-  const segment = (actif) => `<div class="segment" style="margin-bottom:12px">
-      <a href="#courses" class="${actif === "liste" ? "actif" : ""}">${I("shopping-cart", 18)} Ma liste</a>
-      <a href="#placard" class="${actif === "placard" ? "actif" : ""}">${I("fridge", 18)} Mon placard</a>
-    </div>`;
+  // Liste et placard sont maintenant deux sous-onglets de Manger (barre du haut)
+  const segment = () => "";
 
   // ---------------- Écran Liste ----------------
   // ancre : sélecteur d'un élément à garder au même endroit de l'écran quand on redessine

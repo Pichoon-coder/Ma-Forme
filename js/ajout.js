@@ -51,7 +51,7 @@
       fermer();
       if (p.garmin_relie) window.Garmin.synchroniser();
       else if (A().santeActif(p)) location.href = LIEN_SYNCHRO;
-      else location.hash = "#profil-garmin";
+      else location.hash = "#profil-appareils";
     });
 
     // Prochain repas prévu (menus de la semaine) pas encore noté
