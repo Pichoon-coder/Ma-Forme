@@ -233,8 +233,8 @@
               <span class="doux">${reduit ? `${liste.length} aliment${liste.length > 1 ? "s" : ""} · ` : ""}${kcalFmt(tot)} kcal</span>
               <span class="chevron" aria-hidden="true">${reduit ? "▸" : "▾"}</span></button>`
           : `<div class="ligne"><h3 style="margin:0" class="titre-ico">${I(r.icone)} ${r.nom}</h3></div>`}
-          ${reduit ? "" : liste.map((e) => `<div class="entree">
-              <div style="flex:1"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? qteTexte(Number(e.quantite_g), uniteDe(e) === "ml") + " · " : ""}${kcalFmt(e.kcal)} kcal</div></div>
+          ${reduit ? "" : liste.map((e) => `<div class="entree" data-entree="${e.id}">
+              <button class="entree-modif" data-modif-entree="${e.id}" aria-label="Modifier ${esc(e.nom)}"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? qteTexte(Number(e.quantite_g), uniteDe(e) === "ml") + " · " : ""}${kcalFmt(e.kcal)} kcal ${I("pencil", 14)}</div></button>
               <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">${I("x", 18)}</button>
             </div>`).join("")}
           ${reduit ? "" : `<button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>`}
@@ -281,6 +281,40 @@
       await A().DB.supprimerEntree(b.dataset.supprEntree);
       if (e?.source === "recette") await window.EcranMenus?.entreeRetiree?.(e);
       afficher();
+    }));
+    // toucher un aliment noté : changer son poids (ou ses kcal pour une saisie rapide)
+    $$("[data-modif-entree]").forEach((b) => (b.onclick = () => {
+      const e = d.entrees.find((x) => String(x.id) === b.dataset.modifEntree);
+      if (!e) return;
+      const parPoids = Number(e.quantite_g) > 0, liq = uniteDe(e) === "ml";
+      const val = parPoids ? Math.round(Number(e.quantite_g)) : Math.round(Number(e.kcal) || 0);
+      const zone = b.parentElement;
+      zone.innerHTML = `<form class="entree-edition" style="flex:1">
+          <div>${esc(e.nom)}</div>
+          <div class="ligne" style="margin-top:6px">
+            <input name="v" type="number" min="1" max="${parPoids ? 5000 : 9000}" step="1" value="${val}" inputmode="decimal" aria-label="${parPoids ? (liq ? "Quantité en ml" : "Poids en grammes") : "Calories"}"><span style="flex:none">${parPoids ? (liq ? "ml" : "g") : "kcal"}</span>
+            <button class="bouton petit" style="flex:none">OK</button>
+            <button type="button" class="bouton petit secondaire" data-annuler style="flex:none">Annuler</button>
+          </div>
+          ${parPoids ? `<div class="doux" data-apercu style="margin-top:4px">${kcalFmt(e.kcal)} kcal</div>` : ""}
+        </form>`;
+      const f = zone.querySelector("form"), champ = f.v;
+      const nouveau = (v) => {
+        if (!parPoids) return { kcal: v };
+        const r = v / Number(e.quantite_g), m = (x) => (x == null ? null : arrondi(Number(x) * r));
+        return { quantite_g: v, kcal: Math.round(Number(e.kcal) * r * 10) / 10, proteines: m(e.proteines), glucides: m(e.glucides), lipides: m(e.lipides) };
+      };
+      champ.focus(); champ.select();
+      champ.oninput = () => { const v = Number(String(champ.value).replace(",", ".")); const ap = f.querySelector("[data-apercu]"); if (ap && v > 0) ap.textContent = kcalFmt(nouveau(v).kcal) + " kcal"; };
+      f.querySelector("[data-annuler]").onclick = () => afficher();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const v = Number(String(champ.value).replace(",", "."));
+        if (!(v > 0)) { champ.focus(); return; }
+        try { await A().DB.modifierEntree(e.id, nouveau(v)); A().toast("Quantité modifiée"); }
+        catch (err) { A().toast("Modification impossible : " + (err.message || err)); }
+        afficher();
+      };
     }));
     $$("[data-suppr-act]").forEach((b) => (b.onclick = async () => { await A().DB.supprimerActivite(b.dataset.supprAct); await A().rafraichirActivites(); afficher(); }));
     A().$("#f-act").onsubmit = async (e) => {

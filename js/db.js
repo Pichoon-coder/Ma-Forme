@@ -89,6 +89,7 @@
       async ajouterTicket(t) { return ok(await sb.from("tickets").insert({ ...t, user_id: user.id }).select("id,date,magasin,total").single()); },
       async supprimerTicket(id) { ok(await sb.from("tickets").delete().eq("id", id)); },
       async supprimerEntree(id) { ok(await sb.from("repas_entrees").delete().eq("id", id)); },
+      async modifierEntree(id, champs) { ok(await sb.from("repas_entrees").update(champs).eq("id", id).eq("user_id", user.id)); },
       async repasPeriode(depuis) { return ok(await sb.from("repas_entrees").select("date,repas,kcal").eq("user_id", user.id).gte("date", depuis)); },
       async entreesRecentes() {
         return ok(await sb.from("repas_entrees").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(150));
@@ -230,6 +231,7 @@
       async supprimerTicket(id) { const db = donnees(); const d = db.donnees[user.id]; d.tickets = (d.tickets || []).filter((t) => t.id !== id); ecrire(db); },
       async ajouterEntree(x) { const db = donnees(); const d = db.donnees[user.id]; d.repas ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.repas.push(e); ecrire(db); return e; },
       async supprimerEntree(id) { const db = donnees(); const d = db.donnees[user.id]; d.repas = (d.repas || []).filter((x) => x.id !== id); ecrire(db); },
+      async modifierEntree(id, champs) { const db = donnees(); const d = db.donnees[user.id]; const e = (d.repas || []).find((x) => x.id === id); if (e) Object.assign(e, champs); ecrire(db); },
       async repasPeriode(depuis) { return (donnees().donnees[user.id].repas || []).filter((x) => x.date >= depuis); },
       async entreesRecentes() { return (donnees().donnees[user.id].repas || []).slice().reverse().slice(0, 150); },
       async listerFavoris() { return (donnees().donnees[user.id].favoris || []).slice().sort((a, b) => a.nom.localeCompare(b.nom)); },
