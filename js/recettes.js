@@ -478,5 +478,16 @@ window.RECETTES = (function () {
     });
   });
 
-  return { INGREDIENTS, RECETTES, SORTES_PAIN, FORMES_PAIN, nomPain };
+  // Plats dont le féculent (riz, pâtes, pommes de terre, pain…) est un accompagnement :
+  // le soir, pour perdre du poids, on peut le servir sans, avec plus de légumes.
+  // Les autres plats avec féculent (pâtes bolognaise, pizza, lentilles…) ne sont pas proposés le soir.
+  const SOIR_SANS_FECULENT = new Set([
+    "poulet_four_pdt", "steak_puree_carottes", "gratin_pates_jambon", "quiche_lorraine", "papillote_cabillaud", "saumon_haricots_pdt",
+    "boeuf_carottes", "dinde_creme_champignons", "omelette_champignons", "soupe_legumes_chevre", "ratatouille_oeuf", "filet_mignon_moutarde",
+    "salade_nicoise", "gratin_chou_fleur", "veloute_butternut", "merlu_patate_douce", "sardines_salade_pdt", "shakshuka", "couscous_poulet",
+    "tajine_poulet", "chili_con_carne", "fajitas_poulet", "salade_cesar", "poulet_saute_legumes", "poulet_tikka", "tofu_brocoli",
+    "saumon_soja_miel", "poulet_curry_coco", "saumon_quinoa_brocoli", "poulet_citron_semoule", "dinde_pita", "pates_saumon_epinards",
+  ]);
+
+  return { INGREDIENTS, RECETTES, SORTES_PAIN, FORMES_PAIN, nomPain, SOIR_SANS_FECULENT };
 })();

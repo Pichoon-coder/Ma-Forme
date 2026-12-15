@@ -277,7 +277,8 @@
       afficher();
     });
     $("#moins-cher") && ($("#moins-cher").onclick = async () => {
-      vue.plan = M().genererSemaine(vue.lundi, pr, { ...vue.plan, figer: vue.decal === 0 ? auj : null }, Math.floor(Math.random() * 1e9), 12);
+      const voisins = await M().voisinsDe(vue.lundi);
+      vue.plan = M().genererSemaine(vue.lundi, pr, { ...vue.plan, figer: vue.decal === 0 ? auj : null }, Math.floor(Math.random() * 1e9), 12, voisins);
       await sauverPlan();
       A().toast("Menus ajustés pour coûter moins cher");
       afficher();
