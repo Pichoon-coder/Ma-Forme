@@ -63,7 +63,7 @@
     regime: "tout", exclusions: [], allergies: [], degouts: [], degouts_autres: "", cuisines: ["francaise", "italienne"],
     aime_autres: "", petit_dej: "sucre", dejeuner: "maison", collation: true, restes: true,
     temps_semaine: 30, temps_weekend: 60, niveau: "alaise", materiel: ["plaques", "four", "micro_ondes"],
-    personnes: 1, budget: null,
+    personnes: 1, budget: null, perte: true, batch: { actif: false, jours: [6, 2], plats: 2 },
     desserts: { fruit: ["petit_dej", "dejeuner", "diner"], laitage: ["petit_dej", "dejeuner", "diner"] },
   };
   const REPAS_DESSERT = [["petit_dej", "Petit-déj"], ["dejeuner", "Déjeuner"], ["diner", "Dîner"], ["collation", "Collation"]];
@@ -72,6 +72,19 @@
   const PAIN_SORTES = [["", "Peu importe"], ...Object.entries(window.RECETTES.SORTES_PAIN).map(([k, v]) => [k, v[0]])];
   const PAIN_FORMES = [["", "Peu importe"], ...Object.entries(window.RECETTES.FORMES_PAIN).map(([k, v]) => [k, v[0]])];
   const PARTS = { petit_dej: 25, dejeuner: 35, diner: 30, collation: 10 };
+  // pour perdre du poids : dîner plus léger (sans féculent), le midi plus copieux
+  const PARTS_PERTE = { petit_dej: 25, dejeuner: 40, diner: 25, collation: 10 };
+  // menus axés perte de poids (coché d'office : l'appli sert à ça)
+  const perte = (pr) => pr?.perte !== false;
+  const parts = (pr) => (perte(pr) ? PARTS_PERTE : PARTS);
+  // cuisine en grande quantité certains jours (batch cooking)
+  const JOURS_CUISINE = [[0, "Lun"], [1, "Mar"], [2, "Mer"], [3, "Jeu"], [4, "Ven"], [5, "Sam"], [6, "Dim"]];
+  const batchOn = (pr) => !!(pr?.batch?.actif && Array.isArray(pr.batch.jours) && pr.batch.jours.length);
+  const joursCuisine = (pr) => {
+    const l = [...new Set(pr.batch.jours.map(Number))].sort((a, b) => a - b).map((i) => JOURS_L[i].toLowerCase());
+    return l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0];
+  };
+  const nbPlats = (pr) => Math.min(3, Math.max(1, Number(pr?.batch?.plats) || 2));
   const NOMS_REPAS = { petit_dej: "Petit-déjeuner", dejeuner: "Déjeuner", diner: "Dîner", collation: "Collation" };
 
   const libelle = (liste, v) => (liste.find(([k]) => String(k) === String(v)) || [, v])[1];
@@ -96,9 +109,9 @@
     const { etat, stats } = A();
     const total = window.Calories.objectif(etat.profil, stats().actuel).valeur;
     const l = repasPrevus(pr);
-    const somme = l.reduce((s, r) => s + PARTS[r], 0);
+    const P = parts(pr), somme = l.reduce((s, r) => s + P[r], 0);
     // sans petit-déj ou sans collation, leur part est redistribuée sur les autres repas
-    return { total, repas: l.map((r) => ({ id: r, nom: NOMS_REPAS[r], kcal: Math.round((total * PARTS[r]) / somme / 10) * 10 })) };
+    return { total, repas: l.map((r) => ({ id: r, nom: NOMS_REPAS[r], kcal: Math.round((total * P[r]) / somme / 10) * 10 })) };
   }
 
   // ---------------- Écran principal ----------------
@@ -132,7 +145,9 @@
         <h3 class="titre-ico" style="margin-top:0">${I("flame")} Tes calories par repas</h3>
         <p class="doux" style="margin-top:0">Objectif du jour : <b>${nb(rep.total, 0)} kcal</b> (hors sport). Les menus seront calés sur ces repères :</p>
         ${rep.repas.map((r) => `<div class="ligne-sb" style="margin:4px 0"><span>${r.nom}</span><b>≈ ${nb(r.kcal, 0)} kcal</b></div>`).join("")}
-        ${pr.restes && [0, 1, 2, 3, 4, 5, 6].some((i) => midi(pr, i) === "gamelle") ? `<p class="doux" style="margin-bottom:0">La veille d'une gamelle, le dîner pourra être cuisiné en double pour l'emporter le lendemain midi.</p>` : ""}
+        ${perte(pr) ? `<p class="doux" style="margin-bottom:0">Perte de poids : le soir, pas de féculents (remplacés par des légumes), et un dîner plus léger.</p>` : ""}
+        ${batchOn(pr) ? `<p class="doux" style="margin-bottom:0">Les jours de cuisine, tu prépares de quoi tenir jusqu'à la session suivante (dîners et gamelles).</p>`
+          : pr.restes && [0, 1, 2, 3, 4, 5, 6].some((i) => midi(pr, i) === "gamelle") ? `<p class="doux" style="margin-bottom:0">La veille d'une gamelle, le dîner pourra être cuisiné en double pour l'emporter le lendemain midi.</p>` : ""}
       </div>
       <div class="carte">
         <div class="ligne-sb" style="align-items:center">
@@ -143,6 +158,8 @@
         <p style="margin:4px 0"><b>J'évite :</b> ${degouts.length ? esc(degouts.join(", ")) : "rien de spécial"}</p>
         <p style="margin:4px 0"><b>J'aime :</b> ${esc([...libelles(CUISINES, pr.cuisines), pr.aime_autres].filter(Boolean).join(", ") || "—")}</p>
         <p style="margin:4px 0"><b>Le midi :</b> ${esc(resumeMidis(pr))}</p>
+        <p style="margin:4px 0"><b>Objectif :</b> ${perte(pr) ? "perte de poids, pas de féculents le soir" : "équilibré, sans règle pour le soir"}</p>
+        <p style="margin:4px 0"><b>Je cuisine :</b> ${batchOn(pr) ? `en grande quantité le ${esc(joursCuisine(pr))} (${nbPlats(pr)} plat${nbPlats(pr) > 1 ? "s" : ""} à chaque fois)` : "chaque jour"}</p>
         <p style="margin:4px 0"><b>Cuisine :</b> ${libelle(TEMPS, pr.temps_semaine)} en semaine, ${libelle(TEMPS, pr.temps_weekend)} le week-end · ${esc(libelles(MATERIEL, pr.materiel).join(", ") || "pas de matériel")}</p>
         <p style="margin:4px 0 0"><b>Foyer :</b> ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}${pr.budget ? ` · budget ${nb(pr.budget, 0)} € par semaine` : " · pas de budget fixé"}</p>
       </div>
@@ -199,7 +216,10 @@
     const etapes = [
       { ico: "chef-hat", titre: "Ton alimentation", html: `
         <label>Ce que tu manges</label>${puces("regime", REGIMES, pr.regime, "radio")}
-        <label>Autres règles</label>${puces("exclusions", EXCLUSIONS, pr.exclusions)}` },
+        <label>Autres règles</label>${puces("exclusions", EXCLUSIONS, pr.exclusions)}
+        <label>Ton objectif</label>
+        <label class="puce" style="display:block"><input type="checkbox" name="perte" ${perte(pr) ? "checked" : ""}><span>Menus pour perdre du poids : pas de féculents le soir</span></label>
+        <p class="doux" style="margin-bottom:0">Le soir, le riz, les pâtes, les pommes de terre, le pain ou les lentilles sont remplacés par des légumes. Le dîner est un peu plus léger, le midi un peu plus copieux.</p>` },
       { ico: "alert-triangle", titre: "Allergies et intolérances", html: `
         <p class="doux" style="margin-top:0">Ce que tu ne peux <b>pas</b> manger. Ces aliments ne seront jamais proposés.</p>
         ${puces("allergies", ALLERGIES, pr.allergies)}` },
@@ -222,7 +242,14 @@
         <label>Le midi, jour par jour</label>
         <p class="doux" style="margin-top:0">« Je cuisine » : un plat préparé sur place à midi. « Gamelle » : un plat qui se transporte et se réchauffe, de préférence les restes du dîner de la veille. « Cantine / resto » : rien à préparer.</p>
         <div class="midis">${JOURS_L.map((nom, i) => `<div class="midi-jour"><span class="midi-nom">${nom}</span>${puces("midi_" + i, MIDIS, midi(pr, i), "radio")}</div>`).join("")}</div>
-        <label class="puce" style="margin-top:12px;display:block"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Les jours de gamelle, cuisiner le dîner de la veille en double</span></label>
+        <label>Quand cuisines-tu ?</label>
+        ${puces("batch_mode", [["jour", "Chaque jour"], ["lots", "En grande quantité, certains jours"]], batchOn(pr) ? "lots" : "jour", "radio")}
+        <div id="batch-reglages" ${batchOn(pr) ? "" : "hidden"}>
+          <label>Mes jours de cuisine</label>${puces("batch_jours", JOURS_CUISINE, pr.batch?.jours || PAR_DEFAUT.batch.jours)}
+          <label>Plats différents à chaque fois</label>${puces("batch_plats", [[1, "1 plat"], [2, "2 plats"], [3, "3 plats"]], nbPlats(pr), "radio")}
+          <p class="doux" style="margin-bottom:0">Chaque jour de cuisine couvre tous les dîners et toutes les gamelles jusqu'au suivant. Avec 2 plats, tu alternes au lieu de manger le même 4 jours de suite. Les midis « Je cuisine » restent cuisinés sur place. Une boîte mangée plus de 3 jours après est à congeler.</p>
+        </div>
+        <label class="puce" id="ligne-restes" style="margin-top:12px;display:${batchOn(pr) ? "none" : "block"}"><input type="checkbox" name="restes" ${pr.restes ? "checked" : ""}><span>Les jours de gamelle, cuisiner le dîner de la veille en double</span></label>
         <label class="puce" style="margin-top:8px;display:block"><input type="checkbox" name="collation" ${pr.collation ? "checked" : ""}><span>Prévoir une collation dans la journée</span></label>
         <label>Un fruit en fin de repas, au…</label>${puces("fruit_repas", REPAS_DESSERT, des.fruit)}
         <label>Un laitage (yaourt, fromage blanc, fromage…), au…</label>${puces("laitage_repas", REPAS_DESSERT, des.laitage)}
@@ -290,6 +317,12 @@
       champ.focus();
     }
     $$("[data-ajout]").forEach((b) => (b.onclick = () => ajouter(b.dataset.ajout)));
+    // « En grande quantité » : on montre les jours de cuisine
+    $$('[name="batch_mode"]').forEach((c) => (c.onchange = () => {
+      const lots = $('[name="batch_mode"]:checked')?.value === "lots";
+      $("#batch-reglages").hidden = !lots;
+      $("#ligne-restes").style.display = lots ? "none" : "block";
+    }));
     ["degouts", "aime"].forEach((cle) => ($("#saisie-" + cle).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ajouter(cle); } }));
 
     // depuis le Profil : « Enregistrer » est en haut, dans l'en-tête, toujours visible
@@ -310,6 +343,8 @@
         midis: JOURS_L.map((_, i) => f.get("midi_" + i) || midi(pr, i)),
         dejeuner: f.get("midi_0") === "cuisine" ? "maison" : f.get("midi_0") || "maison",
         restes: !!f.get("restes"),
+        perte: !!f.get("perte"),
+        batch: { actif: f.get("batch_mode") === "lots" && f.getAll("batch_jours").length > 0, jours: f.getAll("batch_jours").map(Number), plats: Number(f.get("batch_plats")) || 2 },
         collation: !!f.get("collation"),
         desserts: { fruit: f.getAll("fruit_repas"), laitage: f.getAll("laitage_repas") },
         temps_semaine: Number(f.get("temps_semaine") || 30),
@@ -324,10 +359,13 @@
         maj: new Date().toISOString(),
       };
       try {
-        const avant = JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.regime, pr.exclusions, pr.notes, JOURS_L.map((_, i) => midi(pr, i))]);
+        if (f.get("batch_mode") === "lots" && !d.batch.actif) toast("Choisis au moins un jour de cuisine.", 4000);
+        const avant = JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.regime, pr.exclusions, pr.notes, JOURS_L.map((_, i) => midi(pr, i)), perte(pr), batchOn(pr) && pr.batch]);
         etat.profil = await DB.enregistrerProfil({ pref_repas: d });
-        const change = prefs() && avant !== JSON.stringify([d.degouts, d.degouts_autres, d.allergies, d.regime, d.exclusions, d.notes, d.midis]);
-        toast(change ? "Préférences enregistrées. Va dans « Ma semaine » pour mettre tes menus à jour." : "Préférences enregistrées", change ? 6000 : 3000);
+        const change = prefs() && avant !== JSON.stringify([d.degouts, d.degouts_autres, d.allergies, d.regime, d.exclusions, d.notes, d.midis, d.perte, d.batch.actif && d.batch]);
+        const organisation = perte(pr) !== d.perte || JSON.stringify(batchOn(pr) && pr.batch) !== JSON.stringify(d.batch.actif && d.batch);
+        toast(organisation ? "Préférences enregistrées. Dans « Ma semaine », touche « Refaire la semaine » pour appliquer ta nouvelle organisation."
+          : change ? "Préférences enregistrées. Va dans « Ma semaine » pour mettre tes menus à jour." : "Préférences enregistrées", change ? 7000 : 3000);
         location.hash = depuisProfil ? "#profil" : "#menus";
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
@@ -492,7 +530,7 @@
   // ajoute (ou retire) fruit et laitage, puis recalcule la portion du plat pour rester dans les calories du repas
   function garnir(m, type, pr, ctx) {
     if (!m || !m.r || m.mange) return m;
-    const r = recette(m.r);
+    const r = plat(m, pr);
     if (!r) return m;
     const d = desserts(pr), ing = Object.keys(r.ing);
     const veut = (cle, deja) => d[cle].includes(type) && !ing.some((id) => deja.has(id));
@@ -517,7 +555,7 @@
   }
   // tous les ingrédients d'un repas (plat × portion + fruit + laitage), en g
   function contenuRepas(m) {
-    const r = recette(m.r), out = {};
+    const r = plat(m), out = {};
     if (r) for (const [id, g] of Object.entries(r.ing)) out[id] = g * m.f;
     if (m.fruit && FRUITS[m.fruit]) out[m.fruit] = (out[m.fruit] || 0) + FRUITS[m.fruit][0];
     if (m.laitage && LAITAGES[m.laitage]) out[m.laitage] = (out[m.laitage] || 0) + LAITAGES[m.laitage][0];
@@ -529,7 +567,7 @@
   }
   // valeurs du repas complet
   function nutriRepas(m) {
-    const v = nutri(recette(m.r), m.f);
+    const v = nutri(plat(m), m.f);
     [[m.fruit, FRUITS], [m.laitage, LAITAGES]].forEach(([id, l]) => {
       if (!id || !l[id]) return;
       const x = nutriAliment(id, l[id][0]);
@@ -537,6 +575,86 @@
     });
     return v;
   }
+  // ---------------- Le soir sans féculent ----------------
+  const FECULENTS = new Set(["pates", "pates_completes", "riz", "semoule", "quinoa", "boulgour", "vermicelles_riz", "gnocchi", "tortilla",
+    "galette_sarrasin", "pate_pizza", "pate_brisee", "pdt", "patate_douce", "lentilles", "lentilles_corail", "pois_chiches", "haricots_rouges",
+    "flocons_avoine", "muesli", "petales_mais"]);
+  const estFeculent = (id) => FECULENTS.has(id) || id.startsWith("pain");
+  // légumes qu'on peut servir en plus quand on retire le féculent (pas les aromates ni les fruits)
+  const PAS_ACCOMPAGNEMENT = new Set(["oignon", "ail", "citron", "persil", "basilic", "gingembre", "avocat", "mais", "petits_pois", "fruits_rouges", "pomme", "banane", "orange", "kiwi", "poire", "clementine"]);
+  function estLegume(id) {
+    const x = RC().INGREDIENTS[id];
+    return !!x && (x[2] === "fruits_legumes" || x[2] === "surgeles") && !estFeculent(id) && !PAS_ACCOMPAGNEMENT.has(id) && !/viande|poisson|fruits_mer/.test(x[4]);
+  }
+  const LEGUMES_EN_PLUS = ["haricots_verts", "brocoli", "courgette", "epinards", "carotte", "poivron", "salade"];
+  const PLUS_LEGUMES = 150;   // g de légumes en plus à la place du féculent
+  const aFeculent = (r) => Object.keys(r.ing).some(estFeculent);
+  // proposable le soir quand on veut perdre du poids ?
+  const soirPossible = (r) => !aFeculent(r) || RC().SOIR_SANS_FECULENT.has(r.id);
+  const cacheSoir = {};
+  // la recette sans son féculent, avec plus de légumes (ceux du plat, ou des haricots verts…)
+  function sansFeculent(r, pr) {
+    const cle = r.id + "|" + JSON.stringify([pr.degouts, pr.degouts_autres, pr.allergies, pr.pain]);
+    if (cacheSoir[cle]) return cacheSoir[cle];
+    const ing = {}, retires = [], ajout = {};
+    for (const [id, g] of Object.entries(r.ing)) if (estFeculent(id)) retires.push(id); else ing[id] = g;
+    const legumes = Object.keys(ing).filter(estLegume);
+    if (legumes.length) {
+      const tot = legumes.reduce((x, id) => x + ing[id], 0);
+      legumes.forEach((id) => { ajout[id] = (PLUS_LEGUMES * ing[id]) / tot; ing[id] += ajout[id]; });
+    } else {
+      const v = LEGUMES_EN_PLUS.find((id) => permis(id, pr));
+      if (v) { ing[v] = PLUS_LEGUMES; ajout[v] = PLUS_LEGUMES; }
+    }
+    return (cacheSoir[cle] = { ...r, ing, ss: true, retires, ajout });
+  }
+  // la recette telle qu'elle est servie pour ce repas (sans féculent le soir si besoin)
+  function plat(m, pr = prefs()) {
+    const r = m?.r ? recette(m.r) : null;
+    return r && m.ss && pr ? sansFeculent(r, pr) : r;
+  }
+  // ce repas doit-il être servi sans féculent ?
+  const servirSansFeculent = (r, type, pr) => type === "diner" && perte(pr) && aFeculent(r) && RC().SOIR_SANS_FECULENT.has(r.id);
+  // le repas prévu : recette, portion, et version du soir
+  function repasPour(r, type, pr, cible, extra = {}) {
+    const ss = servirSansFeculent(r, type, pr);
+    return { r: r.id, f: facteur(ss ? sansFeculent(r, pr) : r, cible, type), ...(ss ? { ss: true } : {}), ...extra };
+  }
+
+  // ---------------- Cuisine en grande quantité ----------------
+  // repas couverts par les jours de cuisine : tous les dîners, et les midis « gamelle »
+  const couvert = (pr, i, type) => type === "diner" || (type === "dejeuner" && midi(pr, i) === "gamelle");
+  // jour de cuisine (date) dont vient ce repas : le dernier avant lui (le jour même pour le dîner),
+  // éventuellement dans la semaine d'avant
+  function lotDe(pr, lundi, i, type) {
+    const D = [...new Set(pr.batch.jours.map(Number))].sort((a, b) => a - b);
+    let d = null;
+    for (const x of D) if (x < i || (x === i && type === "diner")) d = x;
+    if (d === null) d = D[D.length - 1] - 7;
+    return A().ajouterJours(lundi, d);
+  }
+  const ecartJours = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5);
+  const CONSERVATION = 3;   // jours au frigo ; au-delà : congeler
+  const aCongeler = (date, lot) => ecartJours(lot, date) > CONSERVATION;
+  // tous les repas d'un jour de cuisine (dans cette semaine et les semaines voisines chargées)
+  function repasDuLot(lot, rid) {
+    const plans = [sem.plan, ...Object.values(sem.voisins || {})].filter(Boolean);
+    const vus = new Set(), l = [];
+    for (const p of plans) for (const [date, j] of Object.entries(p.jours || {})) for (const t of ["dejeuner", "diner"]) {
+      const m = j[t];
+      if (!m?.lot || m.lot !== lot || (rid && m.r !== rid) || vus.has(date + t)) continue;
+      vus.add(date + t); l.push({ date, type: t, m, plan: p });
+    }
+    return l.sort((a, b) => (a.date + (a.type === "diner" ? 1 : 0)).localeCompare(b.date + (b.type === "diner" ? 1 : 0)));
+  }
+  // semaines d'avant et d'après (un jour de cuisine peut préparer la semaine suivante)
+  async function voisinsDe(lundi) {
+    const { DB, ajouterJours } = A(), v = {};
+    for (const d of [ajouterJours(lundi, -7), ajouterJours(lundi, 7)]) { try { const p = await DB.lireMenu(d); if (p) v[d] = p; } catch (e) { /* pas grave */ } }
+    return v;
+  }
+  const jourCourt = (date) => A().dateFr(date, { weekday: "long" });
+
   const libDesserts = (m) => [m.fruit && FRUITS[m.fruit]?.[1], m.laitage && LAITAGES[m.laitage]?.[1]].filter(Boolean);
 
   // ---------------- Placard et budget ----------------
@@ -632,15 +750,21 @@
       if (opts.tempsMax && opts.tempsMax < 60 && r.temps > opts.tempsMax) s -= 30;
       if (opts.gamelle && !r.gamelle) s -= 30;
       if (opts.reste && r.reste) s += 6;
+      // cuisiné en grande quantité : il doit se garder plusieurs jours
+      if (opts.lot && !r.reste) s -= 60;
+      // perte de poids : le soir, seulement des plats sans féculent ou dont on peut retirer le féculent
+      const soir = (type === "diner" || opts.soir) && perte(pr);
+      if (soir && !soirPossible(r)) s -= 500;
+      const rr = type === "diner" && servirSansFeculent(r, type, pr) ? sansFeculent(r, pr) : r;
       if (pr.regime === "flexi" && t.has("viande")) s -= 4;
       // priorité à ce qui est déjà au placard (en tenant compte des quantités et
       // de ce que les autres repas de la semaine en prennent déjà)
-      const f = ctx.cibles?.[type] ? facteur(r, ctx.cibles[type], type) : 1;
-      const pp = partPlacard(r, f, ctx);
+      const f = ctx.cibles?.[type] ? facteur(rr, ctx.cibles[type], type) : 1;
+      const pp = partPlacard(rr, f, ctx);
       s += pp.bonus;
       // budget : on pénalise ce qui dépasse la part du budget prévue pour ce repas
       if (pr.budget && ctx.cibles?.[type]) {
-        const part = (pr.budget / 7 / (pr.personnes || 1)) * (PARTS[type] / 100);
+        const part = (pr.budget / 7 / (pr.personnes || 1)) * (parts(pr)[type] / 100);
         s -= Math.max(0, pp.manque - part) * (ctx.economie || 3);
       }
       const n = ctx.utilise[r.id] || 0;
@@ -651,28 +775,71 @@
   }
 
   // Prépare toute la semaine. Les repas « gardés » (verrou) de l'ancien planning restent.
-  function genererSemaine(lundi, pr, ancien, graine, economie) {
+  // voisins = { lundi: plan } des semaines d'avant et d'après (jours de cuisine à cheval sur 2 semaines)
+  function genererSemaine(lundi, pr, ancien, graine, economie, voisins = {}) {
     const { ajouterJours } = A();
     const rep = repartition(pr), cibles = {};
     rep.repas.forEach((x) => (cibles[x.id] = x.kcal));
     const ctx = contexte(pr, hasard(graine), {}, economie);
     const jours = {};
     const compter = (m) => { if (m && m.r) ctx.utilise[m.r] = (ctx.utilise[m.r] || 0) + 1; };
+    const estGarde = (d, m) => m && (m.verrou || m.mange || (ancien?.figer && d < ancien.figer));
     // d'abord compter les repas gardés pour ne pas les reproposer
-    if (ancien) Object.entries(ancien.jours).forEach(([d, j]) => ORDRE.forEach((t) => (j[t]?.verrou || j[t]?.mange || (ancien.figer && d < ancien.figer)) && compter(j[t])));
+    if (ancien) Object.entries(ancien.jours).forEach(([d, j]) => ORDRE.forEach((t) => estGarde(d, j[t]) && compter(j[t])));
+
+    // Cuisine en grande quantité : chaque jour de cuisine prépare 1 à 3 plats qui se gardent,
+    // pour tous les dîners et toutes les gamelles jusqu'au jour de cuisine suivant.
+    const parLot = {};   // date+type → recette
+    if (batchOn(pr)) {
+      const lots = {};
+      for (let i = 0; i < 7; i++) for (const t of ["dejeuner", "diner"]) {
+        if (!couvert(pr, i, t)) continue;
+        const date = ajouterJours(lundi, i), lot = lotDe(pr, lundi, i, t);
+        (lots[lot] ||= []).push({ date, type: t, garde: estGarde(date, ancien?.jours[date]?.[t]) ? ancien.jours[date][t] : null });
+      }
+      for (const lot of Object.keys(lots).sort()) {
+        const repas = lots[lot];
+        // plats déjà choisis pour ce jour de cuisine : repas gardés, ou semaine voisine déjà préparée
+        const plats = [], avant = [];
+        repas.forEach((x) => { if (x.garde?.lot === lot && recette(x.garde.r) && !plats.includes(x.garde.r)) plats.push(x.garde.r); });
+        for (const p of Object.values(voisins)) for (const [d, j] of Object.entries(p?.jours || {})) for (const t of ["dejeuner", "diner"]) {
+          const m = j[t];
+          if (m?.lot === lot && recette(m.r)) { if (!plats.includes(m.r)) plats.push(m.r); if (d < lundi) avant.push(m.r); }
+        }
+        const k = Math.min(nbPlats(pr), repas.length + avant.length);
+        const gamelle = repas.some((x) => x.type === "dejeuner"), soir = repas.some((x) => x.type === "diner");
+        while (plats.length < k) {
+          const r = choisir("diner", pr, ctx, { lot: true, reste: true, gamelle, soir, tempsMax: Math.max(pr.temps_semaine || 30, pr.temps_weekend || 60), sauf: plats });
+          if (!r) break;
+          plats.push(r.id);
+          ctx.utilise[r.id] = (ctx.utilise[r.id] || 0) + 2;
+        }
+        if (!plats.length) continue;
+        // on alterne les plats, en continuant l'ordre de la semaine d'avant
+        let n = avant.length;
+        repas.forEach((x) => { parLot[x.date + x.type] = { r: recette(plats[n % plats.length]), lot }; n++; });
+      }
+    }
+
     for (let i = 0; i < 7; i++) {
       const date = ajouterJours(lundi, i), weekend = i >= 5;
       // repas gardés, déjà mangés, ou jours passés (figer) : on n'y touche pas
       const garde = Object.fromEntries(Object.entries(ancien?.jours[date] || {}).map(([t, m]) =>
-        [t, m.verrou || m.mange || (ancien.figer && date < ancien.figer) ? { ...m, verrou: m.verrou || undefined, _garde: true } : m]));
+        [t, estGarde(date, m) ? { ...m, verrou: m.verrou || undefined, _garde: true } : m]));
       const j = {};
       const tempsMax = weekend ? pr.temps_weekend : pr.temps_semaine;
       const passe = ancien?.figer && date < ancien.figer;
       const prendre = (type, opts) => {
         if (garde[type]?._garde) { const { _garde, ...m } = garde[type]; if (!m.mange && !passe && recette(m.r)) consommer(ctx, contenuRepas(m)); return m; }
+        const lot = parLot[date + type];
+        if (lot) {
+          const m = repasPour(lot.r, type, pr, cibles[type], { lot: lot.lot });
+          compter(m); consommer(ctx, contenuRepas(m));
+          return m;
+        }
         const r = choisir(type, pr, ctx, opts);
         if (!r) return { aucun: true };
-        const m = { r: r.id, f: facteur(r, cibles[type], type) };
+        const m = repasPour(r, type, pr, cibles[type]);
         compter(m);
         consommer(ctx, contenuRepas(m));
         return m;
@@ -683,14 +850,14 @@
       const veille = i > 0 ? jours[ajouterJours(lundi, i - 1)].diner : null;
       const rv = veille?.r ? recette(veille.r) : null;
       if (mode === "dehors" && !garde.dejeuner?._garde) j.dejeuner = { dehors: true };
-      else if (garde.dejeuner?._garde) { const { _garde, ...m } = garde.dejeuner; j.dejeuner = m; if (!m.mange && !passe && recette(m.r)) consommer(ctx, contenuRepas(m)); }
-      else if (gamelle && pr.restes && rv && rv.reste && rv.gamelle && !(ancien?.figer && ajouterJours(lundi, i - 1) < ancien.figer && !veille.double)) {
-        j.dejeuner = { r: rv.id, f: facteur(rv, cibles.dejeuner, "dejeuner"), reste: true };
+      else if (garde.dejeuner?._garde || parLot[date + "dejeuner"]) j.dejeuner = prendre("dejeuner", {});
+      else if (!batchOn(pr) && gamelle && pr.restes && rv && rv.reste && rv.gamelle && !veille.lot && !(ancien?.figer && ajouterJours(lundi, i - 1) < ancien.figer && !veille.double)) {
+        j.dejeuner = repasPour(rv, "dejeuner", pr, cibles.dejeuner, { reste: true });
         veille.double = true;
         consommer(ctx, contenuRepas(j.dejeuner));
       } else j.dejeuner = prendre("dejeuner", { tempsMax, gamelle });
       // dîner : si le lendemain midi peut manger les restes, on préfère un plat qui se garde
-      const demainGamelle = pr.restes && i < 6 && midi(pr, i + 1) === "gamelle";
+      const demainGamelle = !batchOn(pr) && pr.restes && i < 6 && midi(pr, i + 1) === "gamelle";
       j.diner = prendre("diner", { tempsMax, reste: demainGamelle, gamelle: demainGamelle });
       if (pr.collation) j.collation = prendre("collation", {});
       jours[date] = j;
@@ -716,6 +883,7 @@
     // relu à chaque affichage : la page Courses peut avoir modifié la semaine
     try { sem.plan = await DB.lireMenu(lundi); } catch (e) { sem.plan = null; toast("Erreur : " + e.message, 5000); }
     if (sem.plan && garnirPlan(sem.plan, pr, aujourdhui())) await sauverSilencieux(lundi, sem.plan);
+    sem.voisins = batchOn(pr) ? await voisinsDe(lundi) : {};
     if (sem.lundi !== lundi) {
       sem.lundi = lundi;
       const auj = aujourdhui();
@@ -727,7 +895,11 @@
 
   async function sauverSilencieux(lundi, plan) { try { await A().DB.enregistrerMenu(lundi, plan); } catch (e) { /* réessayé au prochain affichage */ } }
   async function sauver() {
-    try { await A().DB.enregistrerMenu(sem.lundi, sem.plan); }
+    try {
+      await A().DB.enregistrerMenu(sem.lundi, sem.plan);
+      // un plat changé pour tout un jour de cuisine peut toucher la semaine voisine
+      for (const [l, p] of Object.entries(sem.voisins || {})) if (p._modifie) { delete p._modifie; await A().DB.enregistrerMenu(l, p); }
+    }
     catch (e) { A().toast(/menus_semaine/.test(e.message) ? "Relance installation.sql dans Supabase pour enregistrer tes menus." : "Erreur : " + e.message, 6000); }
   }
 
@@ -757,10 +929,14 @@
         const titre = `<div class="ligne-sb" style="align-items:baseline;margin:0"><b>${NOMS_REPAS[t]}</b>`;
         if (m.dehors) { totalJour += cibles[t] || 0; return `<div class="carte">${titre}<span class="doux">≈ ${nb(cibles[t], 0)} kcal</span></div><p class="doux" style="margin:6px 0 0">Cantine ou restaurant : vise environ ${nb(cibles[t], 0)} kcal.</p></div>`; }
         if (m.aucun || !recette(m.r)) return `<div class="carte">${titre}<span></span></div><p class="doux" style="margin:6px 0 0">Aucune recette ne correspond à tes critères pour ce repas.</p></div>`;
-        const r = recette(m.r), v = nutriRepas(m), des = libDesserts(m);
+        const r = plat(m, pr), v = nutriRepas(m), des = libDesserts(m);
         totalJour += v.kcal;
         const enGamelle = t === "dejeuner" && midi(pr, indexJour(sem.jour)) === "gamelle";
-        const infos = [enGamelle ? "gamelle" : null, m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null, m.double ? `cuisiner pour 2 repas (demain midi${midi(pr, (indexJour(sem.jour) + 1) % 7) === "gamelle" ? ", en gamelle" : ""})` : null].filter(Boolean).join(" · ");
+        const infos = [enGamelle ? "gamelle" : null,
+          m.lot ? (m.lot === sem.jour ? "jour de cuisine" : `préparé ${jourCourt(m.lot)}`) : m.reste ? "reste du dîner d'hier" : r.temps > 2 ? `prêt en ${r.temps} min` : null,
+          m.lot && aCongeler(sem.jour, m.lot) ? "boîte à congeler" : null,
+          m.ss ? "sans féculent ce soir" : null,
+          m.double ? `cuisiner pour 2 repas (demain midi${midi(pr, (indexJour(sem.jour) + 1) % 7) === "gamelle" ? ", en gamelle" : ""})` : null].filter(Boolean).join(" · ");
         const passe = sem.jour <= auj;
         const duPlacard = Object.keys(r.ing).filter((id) => plMaison.has(id) && !BASIQUES.includes(id)).map((id) => RC().INGREDIENTS[id][0]);
         return `<div class="carte" data-type="${t}">${titre}<span>${nb(v.kcal, 0)} kcal</span></div>
@@ -789,10 +965,18 @@
           <button class="bouton" id="maj-midis" style="margin-top:8px">${I("refresh", 18)} Adapter mes midis</button>
           <span class="doux" style="display:block;margin-top:6px;font-size:.84rem">Seuls ces déjeuners changent, le reste de la semaine ne bouge pas.</span>
         </div>` : "";
+      // jour de cuisine : les plats à préparer aujourd'hui (pour ce soir et les jours suivants)
+      const aCuisiner = batchOn(pr) ? [...new Set(repasDuLot(sem.jour).map((x) => x.m.r))].filter((id) => recette(id)) : [];
+      const carteCuisine = aCuisiner.length ? `<div class="carte" style="border-left:4px solid var(--accent, #e8735a)">
+          <h3 class="titre-ico" style="margin-top:0">${I("chef-hat")} Jour de cuisine</h3>
+          <p class="doux" style="margin-top:0">Prépare en grande quantité :</p>
+          ${aCuisiner.map((id) => { const n = repasDuLot(sem.jour, id).length; return `<button class="lien-recette" data-lot="${id}" style="display:block;margin:6px 0">${esc(recette(id).nom)} <span class="doux">· ${n} repas</span></button>`; }).join("")}
+          <p class="doux" style="margin-bottom:0">Touche un plat pour les quantités totales et le nombre de boîtes.</p>
+        </div>` : "";
       ecran.innerHTML = `${entete}${bandeau}${bandeauMidis}
         <div class="jours-semaine">${jours.map((d, i) => `<button data-jour="${d}" class="${d === sem.jour ? "actif" : ""} ${d === auj ? "aujourdhui" : ""}"><span>${JOURS_C[i]}</span><b>${Number(d.slice(8))}</b></button>`).join("")}</div>
         <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
-        ${cartes}
+        ${carteCuisine}${cartes}
         <button class="bouton secondaire" id="regenerer">${I("arrows-shuffle", 18)} Refaire la semaine</button>
         <p class="doux" style="margin:4px 4px 12px">Les repas « gardés », déjà mangés ou passés ne bougent pas. Les quantités sont pour toi seul ; la liste de courses les multipliera par ${pr.personnes} personne${pr.personnes > 1 ? "s" : ""}.</p>
         <a class="menu-ligne carte" href="#menus" style="margin-bottom:12px"><span class="menu-icone" aria-hidden="true">${I("settings", 20)}</span><span style="flex:1"><b>Mes goûts et calories par repas</b><br><span class="doux">Modifier le questionnaire</span></span><span class="doux" aria-hidden="true">›</span></a>`;
@@ -800,12 +984,14 @@
     $$("[data-decal]").forEach((b) => (b.onclick = () => { sem.decal = Number(b.dataset.decal); ecranSemaine(); }));
     $$("[data-jour]").forEach((b) => (b.onclick = () => { sem.jour = b.dataset.jour; dessinerSemaine(); }));
     const generer = async (ancien) => {
-      sem.plan = genererSemaine(lundi, pr, ancien ? { ...ancien, figer: A().aujourdhui() } : null, Math.floor(Math.random() * 1e9));
+      if (batchOn(pr)) sem.voisins = await voisinsDe(lundi);
+      sem.plan = genererSemaine(lundi, pr, ancien ? { ...ancien, figer: A().aujourdhui() } : null, Math.floor(Math.random() * 1e9), undefined, sem.voisins);
       await sauver(); dessinerSemaine();
     };
     $("#generer") && ($("#generer").onclick = () => generer(null));
     $("#regenerer") && ($("#regenerer").onclick = () => generer(sem.plan));
     $$("[data-voir]").forEach((b) => (b.onclick = () => { sem.detail = { date: sem.jour, type: b.dataset.voir }; ecranRecette(); }));
+    $$("[data-lot]").forEach((b) => (b.onclick = () => { sem.detail = { lot: sem.jour, r: b.dataset.lot }; ecranRecette(); }));
     $$("[data-verrou]").forEach((b) => (b.onclick = async () => { const m = plan.jours[sem.jour][b.dataset.verrou]; m.verrou = !m.verrou; await sauver(); dessinerSemaine(); }));
     $$("[data-rempl]").forEach((b) => (b.onclick = async () => { remplacer(sem.jour, b.dataset.rempl); await sauver(); dessinerSemaine(); }));
     $$("[data-mange]").forEach((b) => (b.onclick = () => noterMange(sem.jour, b.dataset.mange)));
@@ -888,7 +1074,9 @@
       if (date < depuis || !m || m.mange || m.verrou) continue;
       const mode = midi(pr, indexJour(date)), r = m.r && recette(m.r);
       if (mode === "dehors" ? !m.dehors : m.dehors) l.push(date);
-      else if (mode === "cuisine" && m.reste) l.push(date);
+      else if (mode === "cuisine" && (m.reste || m.lot)) l.push(date);
+      // cuisine en grande quantité : « Refaire la semaine » range les gamelles dans les jours de cuisine
+      else if (batchOn(pr)) continue;
       else if (mode === "gamelle" && r && !r.gamelle) l.push(date);
       else if (mode === "gamelle" && r && !m.reste && pr.restes && resteDispo(plan, date, pr)) l.push(date);
     }
@@ -896,6 +1084,7 @@
   }
   // le dîner de la veille (pas encore mangé) peut-il remplir la gamelle ?
   function resteDispo(plan, date, pr) {
+    if (batchOn(pr)) return false;
     const v = plan.jours[A().ajouterJours(date, -1)]?.diner, rv = v?.r && recette(v.r);
     return !!(pr.restes && rv && rv.reste && rv.gamelle && !v.mange);
   }
@@ -909,10 +1098,11 @@
       const m = plan.jours[date].dejeuner, mode = midi(pr, indexJour(date));
       const veille = plan.jours[ajouterJours(date, -1)]?.diner;
       if (m.reste && veille) delete veille.double;
+      delete m.lot;
       if (mode === "dehors") { plan.jours[date].dejeuner = { dehors: true }; continue; }
       if (mode === "gamelle" && resteDispo(plan, date, pr)) {
         const rv = recette(veille.r);
-        plan.jours[date].dejeuner = garnir({ r: rv.id, f: facteur(rv, ctx.cibles.dejeuner, "dejeuner"), reste: true, fruit: m.fruit, laitage: m.laitage }, "dejeuner", pr, ctx);
+        plan.jours[date].dejeuner = garnir(repasPour(rv, "dejeuner", pr, ctx.cibles.dejeuner, { reste: true, fruit: m.fruit, laitage: m.laitage }), "dejeuner", pr, ctx);
         veille.double = true;
         continue;
       }
@@ -937,9 +1127,29 @@
     return n;
   }
 
+  // un plat préparé un jour de cuisine : on le change pour tous les repas de ce jour de cuisine
+  function remplacerLot(date, type, silencieux) {
+    const pr = prefs(), m = sem.plan.jours[date][type];
+    const membres = repasDuLot(m.lot, m.r).filter((x) => !x.m.mange && !x.m.verrou && x.date >= A().aujourdhui());
+    const autres = [...new Set(repasDuLot(m.lot).map((x) => x.m.r))];
+    const utilise = {};
+    Object.values(sem.plan.jours).forEach((j) => ORDRE.forEach((t) => { if (j[t]?.r) utilise[j[t].r] = (utilise[j[t].r] || 0) + 1; }));
+    const ctx = contexte(pr, Math.random, utilise);
+    dejaPrevu(ctx, sem.plan, date, type);
+    const r = choisir("diner", pr, ctx, { lot: true, reste: true, sauf: autres, gamelle: membres.some((x) => x.type === "dejeuner"),
+      soir: membres.some((x) => x.type === "diner"), tempsMax: Math.max(pr.temps_semaine || 30, pr.temps_weekend || 60) });
+    if (!r) return silencieux || A().toast("Pas d'autre recette compatible.");
+    for (const x of membres) {
+      x.plan.jours[x.date][x.type] = garnir(repasPour(r, x.type, pr, ctx.cibles[x.type], { lot: m.lot, fruit: x.m.fruit, laitage: x.m.laitage }), x.type, pr, ctx);
+      if (x.plan !== sem.plan) x.plan._modifie = true;
+    }
+    if (!silencieux && membres.length > 1) A().toast(`Changé pour les ${membres.length} repas de ce jour de cuisine.`);
+  }
+
   function remplacer(date, type, silencieux) {
     const { ajouterJours } = A();
     const pr = prefs(), plan = sem.plan, m = plan.jours[date][type];
+    if (m.lot && batchOn(pr) && recette(m.r)) return remplacerLot(date, type, silencieux);
     const utilise = {};
     Object.values(plan.jours).forEach((j) => ORDRE.forEach((t) => { if (j[t]?.r) utilise[j[t].r] = (utilise[j[t].r] || 0) + 1; }));
     const i = Object.keys(plan.jours).sort().indexOf(date), weekend = i >= 5;
@@ -953,11 +1163,11 @@
       gamelle: (type === "dejeuner" && midi(pr, i) === "gamelle") || lienPossible, reste: lienPossible });
     if (!r) return silencieux || A().toast("Pas d'autre recette compatible.");
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
-    plan.jours[date][type] = garnir({ r: r.id, f: facteur(r, cible, type), fruit: m.fruit, laitage: m.laitage }, type, pr, ctx);
+    plan.jours[date][type] = garnir(repasPour(r, type, pr, cible, { fruit: m.fruit, laitage: m.laitage }), type, pr, ctx);
     if (lienPossible && r.reste && r.gamelle) {
       // le nouveau dîner se garde : on en cuisine pour 2, le lendemain midi mange les restes
       plan.jours[date].diner.double = true;
-      demain.dejeuner = garnir({ r: r.id, f: 1, reste: true, fruit: dl.fruit, laitage: dl.laitage }, "dejeuner", pr, ctx);
+      demain.dejeuner = garnir(repasPour(r, "dejeuner", pr, ctx.cibles.dejeuner, { reste: true, fruit: dl.fruit, laitage: dl.laitage }), "dejeuner", pr, ctx);
       if (!silencieux && (!dl.reste || dl.r !== r.id)) A().toast("Cuisine-le en double : demain midi, les restes vont dans ta gamelle.");
     } else if (type === "diner" && dl?.reste && !dl.mange) {
       // il ne se garde pas : le lendemain midi a une autre recette
@@ -980,12 +1190,12 @@
     dejaPrevu(ctxS, sem.plan, date, type);
     const r = choisir(type, pr, ctxS, { tempsMax: weekend ? pr.temps_weekend : pr.temps_semaine, gamelle: type === "dejeuner" && midi(pr, i) === "gamelle" });
     const cible = repartition(pr).repas.find((x) => x.id === type).kcal;
-    return r ? { r: r.id, f: facteur(r, cible, type) } : { aucun: true };
+    return r ? repasPour(r, type, pr, cible) : { aucun: true };
   }
 
   async function noterMange(date, type, apres) {
     const { DB, toast } = A();
-    const m = sem.plan.jours[date][type], r = recette(m.r), v = nutri(r, m.f);
+    const m = sem.plan.jours[date][type], r = plat(m), v = nutri(r, m.f);
     const c = (x) => Math.round((x / v.g) * 1000) / 10;   // pour 100 g
     const a1 = (x) => Math.round(x * 10) / 10;
     try {
@@ -1066,13 +1276,63 @@
     return v + (u === "ml" ? " ml" : " g");
   }
 
+  // ingrédients de plusieurs repas cuisinés ensemble (chacun dans sa version : avec ou sans féculent)
+  function totalCuisine(liste, k = 1) {
+    const out = {};
+    for (const m of liste) { const r = plat(m); if (r) for (const [id, g] of Object.entries(r.ing)) out[id] = (out[id] || 0) + g * m.f * k; }
+    return out;
+  }
+  const nomsFeculents = (r) => [...new Set(Object.keys(r.ing).filter(estFeculent).map((id) => RC().INGREDIENTS[id][0].toLowerCase().replace(/ \(.*\)$/, "")))];
+  // « Ce soir sans riz : + 150 g de courgettes »
+  function noteSansFeculent(m) {
+    const r = plat(m);
+    if (!r?.ss) return "";
+    const plus = Object.entries(r.ajout).map(([id, g]) => `${quantite(id, g * m.f)} de ${RC().INGREDIENTS[id][0].toLowerCase()}`).join(" et ");
+    return `<div class="alerte">${I("moon", 16)} <b>Ce soir, sans ${A().esc(nomsFeculents(recette(m.r)).join(", "))}</b> (perte de poids)${plus ? ` : à la place, ${A().esc(plus)} en plus` : ""}. Saute l'étape de cuisson du féculent.</div>`;
+  }
+
+  // Un jour de cuisine : un plat préparé pour plusieurs repas
+  function ecranCuisineLot() {
+    const { ecran, $, esc, dateFr } = A();
+    const pr = prefs(), { lot, r: rid } = sem.detail, r = recette(rid);
+    const repas = repasDuLot(lot, rid);
+    if (!r || !repas.length) { sem.detail = null; return dessinerSemaine(); }
+    const k = pr.personnes || 1;
+    const total = totalCuisine(repas.map((x) => x.m), k);
+    const avecF = repas.filter((x) => !x.m.ss), sansF = repas.filter((x) => x.m.ss);
+    const fec = Object.keys(total).filter(estFeculent);
+    const congeler = repas.filter((x) => aCongeler(x.date, lot));
+    const ligne = (x) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(dateFr(x.date, { weekday: "short", day: "numeric" }))} · ${x.type === "diner" ? (x.date === lot ? "ce soir" : "dîner") : "gamelle du midi"}</span>
+        <span class="doux">${x.m.ss ? "sans féculent" : fec.length ? "avec " + esc(nomsFeculents(r).join(", ")) : ""}${aCongeler(x.date, lot) ? " · à congeler" : ""}${x.m.mange ? " · mangé" : ""}</span></div>`;
+    ecran.innerHTML = `<div class="ligne" style="margin:6px 0 4px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Ma semaine</button><span></span></div>
+      <h2 style="margin-bottom:4px">${esc(r.nom)}</h2>
+      <p class="doux" style="margin:0 4px 12px">Cuisine en grande quantité · ${esc(dateFr(lot, { weekday: "long", day: "numeric", month: "long" }))} · ${repas.length} repas${k > 1 ? ` × ${k} personnes` : ""} · ${r.temps} min</p>
+      <div class="carte"><h3 style="margin-top:0">Les boîtes à remplir (${repas.length})</h3>${repas.map(ligne).join("")}</div>
+      <div class="carte">
+        <h3 style="margin-top:0">Ingrédients pour ${repas.length} repas${k > 1 ? ` × ${k}` : ""}</h3>
+        ${Object.entries(total).map(([id, g]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(RC().INGREDIENTS[id][0])}${estFeculent(id) && sansF.length ? ` <span class="doux">(midis seulement)</span>` : ""}</span><b>${quantite(id, g)}</b></div>`).join("")}
+        ${fec.length && sansF.length && avecF.length ? `<p class="doux" style="margin-bottom:0">Cuis le féculent à part et mets-le seulement dans les ${avecF.length} boîte${avecF.length > 1 ? "s" : ""} du midi. Les ${sansF.length} dîner${sansF.length > 1 ? "s" : ""} n'en ont pas (perte de poids) : ils ont plus de légumes, déjà comptés ci-dessus.</p>` : ""}
+        ${fec.length && sansF.length && !avecF.length ? `<p class="doux" style="margin-bottom:0">Tous ces repas sont des dîners : pas de féculent, plus de légumes (déjà comptés ci-dessus).</p>` : ""}
+      </div>
+      <div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol>
+        <p class="doux" style="margin-bottom:0">Les temps de cuisson changent peu avec la quantité, mais prends une plus grande cocotte ou deux plats.</p></div>
+      <div class="carte"><h3 style="margin-top:0">Conservation</h3>
+        <p style="margin-top:0">Répartis en boîtes hermétiques, une par repas, dès que c'est tiède, et mets-les au frigo dans les 2 heures.</p>
+        <p class="doux" style="margin-bottom:0">${congeler.length ? `${congeler.length} boîte${congeler.length > 1 ? "s" : ""} (repas à plus de ${CONSERVATION} jours) à <b>congeler</b> tout de suite, et à passer au frigo la veille pour décongeler.` : `Tout se mange dans les ${CONSERVATION} jours : le frigo suffit.`}</p></div>`;
+    $("#retour").onclick = () => { sem.detail = null; dessinerSemaine(); window.scrollTo(0, 0); };
+    window.scrollTo(0, 0);
+  }
+
   function ecranRecette() {
     const { ecran, $, esc, nb, aujourdhui, ajouterJours } = A();
-    const { date, type } = sem.detail, m = sem.plan.jours[date][type], r = recette(m.r);
+    if (sem.detail.lot) return ecranCuisineLot();
+    const { date, type } = sem.detail, m = sem.plan.jours[date][type], r = plat(m);
     const v = nutriRepas(m), des = libDesserts(m);
-    // dîner cuisiné en double : quantités pour les 2 repas
+    // dîner cuisiné en double : quantités pour les 2 repas (le midi garde son féculent)
     const demain = sem.plan.jours[ajouterJours(date, 1)]?.dejeuner;
-    const fCuisine = m.reste ? 0 : m.f + (m.double && demain?.reste ? demain.f : 0);
+    const groupe = m.reste || (m.lot && m.lot !== date) ? [] : m.double && demain?.reste ? [m, demain] : [m];
+    const ingCuisine = groupe.length ? totalCuisine(groupe) : totalCuisine([m]);
+    const fCuisine = groupe.length > 1 ? 2 : 0;
     const t = [...etiquettes(r)].filter((x) => ALLERGIES.some(([k]) => k === x)).map((x) => libelle(ALLERGIES, x));
     ecran.innerHTML = `<div class="ligne" style="margin:6px 0 4px"><button class="bouton petit secondaire" id="retour" style="flex:none">‹ Ma semaine</button><span></span></div>
       <h2 style="margin-bottom:4px">${esc(r.nom)}</h2>
@@ -1089,18 +1349,22 @@
         ${[[m.fruit, FRUITS], [m.laitage, LAITAGES]].filter(([id, l]) => id && l[id]).map(([id, l]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(l[id][1])}</span><b>${nb(nutriAliment(id, l[id][0]).kcal, 0)} kcal</b></div>`).join("")}
         <p class="doux" style="margin-bottom:0">Compris dans les calories ci-dessus : la portion du plat est ajustée en conséquence.</p></div>` : ""}
       ${m.reste ? `<div class="alerte">C'est le reste du dîner d'hier : rien à cuisiner, la portion ci-dessous est à réchauffer.</div>` : ""}
+      ${m.lot ? `<div class="alerte">${m.lot === date ? `<b>Jour de cuisine.</b> Ce plat se prépare en grande quantité aujourd'hui, pour ${repasDuLot(m.lot, m.r).length} repas.` : `Préparé ${esc(jourCourt(m.lot))} : rien à cuisiner, réchauffe ta boîte.${aCongeler(date, m.lot) ? " Elle était au congélateur : passe-la au frigo la veille." : ""}`}
+        <button class="bouton petit" id="voir-lot" style="margin-top:8px">${I("chef-hat", 16)} Quantités pour tout le jour de cuisine</button></div>` : ""}
+      ${noteSansFeculent(m)}
       <div class="carte">
-        <h3 style="margin-top:0">Ingrédients ${fCuisine > m.f ? "pour 2 repas (ce soir + demain midi)" : "pour 1 portion"}</h3>
-        ${Object.entries(r.ing).map(([id, g]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(RC().INGREDIENTS[id][0])}</span><b>${quantite(id, g * (fCuisine || m.f))}</b></div>`).join("")}
-        ${fCuisine > m.f ? `<p class="doux" style="margin-bottom:0">Mets de côté environ ${Math.round((m.f / fCuisine) * 100)} % pour ce soir, le reste en boîte pour demain midi.</p>` : ""}
+        <h3 style="margin-top:0">Ingrédients ${fCuisine ? "pour 2 repas (ce soir + demain midi)" : "pour 1 portion"}</h3>
+        ${Object.entries(ingCuisine).map(([id, g]) => `<div class="ligne-sb" style="margin:5px 0"><span>${esc(RC().INGREDIENTS[id][0])}${fCuisine && m.ss && estFeculent(id) ? ` <span class="doux">(demain midi seulement)</span>` : ""}</span><b>${quantite(id, g)}</b></div>`).join("")}
+        ${fCuisine ? `<p class="doux" style="margin-bottom:0">Mets de côté environ ${Math.round((m.f / (m.f + demain.f)) * 100)} % pour ce soir, le reste en boîte pour demain midi.${m.ss ? " Le féculent est seulement pour la boîte de demain." : ""}</p>` : ""}
       </div>
-      ${m.reste ? "" : `<div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol></div>`}
+      ${m.reste || (m.lot && m.lot !== date) ? "" : `<div class="carte"><h3 style="margin-top:0">Préparation</h3><ol class="etapes">${r.etapes.split("|").map((e) => `<li>${esc(e)}</li>`).join("")}</ol></div>`}
       <div class="carte"><h3 style="margin-top:0">Ce plat te plaît ?</h3>${boutonsNote(r.id, type).replace('style="margin-top:6px;gap:6px"', 'style="gap:6px"')}
         <p class="doux" style="margin-bottom:0">Les plats aimés reviennent plus souvent. Ceux que tu n'aimes pas ne sont plus proposés.</p></div>
       ${date <= aujourdhui() ? m.mange ? `<p class="doux" style="margin:0 4px 6px">${I("check", 16)} Déjà noté dans le journal.</p><button class="bouton secondaire" id="annuler-mange">${I("arrow-back-up", 18)} Annuler (je ne l'ai pas mangé)</button>` : `<button class="bouton" id="mange">${I("check", 18)} J'ai mangé ça (ajouter au journal)</button>` : ""}
       <p class="doux" style="margin:8px 4px">Calories calculées avec la table Ciqual de l'Anses, pour des quantités crues.</p>`;
     $("#retour").onclick = () => { sem.detail = null; dessinerSemaine(); window.scrollTo(0, 0); };
     $("#mange") && ($("#mange").onclick = () => noterMange(date, type));
+    $("#voir-lot") && ($("#voir-lot").onclick = () => { sem.detail = { lot: m.lot, r: m.r, depuis: { date, type } }; ecranRecette(); });
     $("#annuler-mange") && ($("#annuler-mange").onclick = () => annulerMange(date, type));
     A().$$("[data-note]").forEach((b) => (b.onclick = () => noter(date, type, Number(b.dataset.note.split(":")[0]))));
     window.scrollTo(0, 0);
@@ -1113,7 +1377,7 @@
     const lundi = lundiDe(date);
     if (sem.lundi !== lundi || !sem.plan) {
       const plan = await DB.lireMenu(lundi);
-      sem.lundi = lundi; sem.plan = plan; sem.jour = date; sem.detail = null;
+      sem.lundi = lundi; sem.plan = plan; sem.jour = date; sem.detail = null; sem.voisins = {};
       if (plan && prefs()) { await chargerCiqual(); if (garnirPlan(plan, prefs(), aujourdhui())) await sauverSilencieux(lundi, plan); }
       sem.decal = Math.round((new Date(lundi + "T12:00:00") - new Date(lundiDe(aujourdhui()) + "T12:00:00")) / (7 * 864e5));
     }
@@ -1131,7 +1395,8 @@
     const gamelle = midi(pr, indexJour(date)) === "gamelle";
     return ORDRE.filter((t) => j[t]).map((t) => {
       const m = j[t], r = !m.dehors && !m.aucun ? recette(m.r) : null;
-      return { type: t, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && gamelle && !m.dehors };
+      const note = [m.lot ? (m.lot === date ? "jour de cuisine en grande quantité" : `préparé ${jourCourt(m.lot)}${aCongeler(date, m.lot) ? " (congelé)" : ""}`) : null, m.ss ? "sans féculent" : null].filter(Boolean).join(" · ");
+      return { type: t, note, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && gamelle && !m.dehors };
     });
   }
   async function noterDepuis(date, type) {
@@ -1145,5 +1410,5 @@
     if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
   }
 
-  window.EcranMenus = { placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, entreeRetiree, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  window.EcranMenus = { voisinsDe, placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, entreeRetiree, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();
