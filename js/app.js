@@ -893,7 +893,7 @@
           ${b.items.map((it) => { const k = "e" + n++; return `
             <div class="exo ${coches.has(k) ? "coche" : ""}">
               ${seance.type !== "repos" ? `<input type="checkbox" data-k="${k}" ${coches.has(k) ? "checked" : ""}>` : ""}
-              <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
+              <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div>${window.Gestes?.existe(it.id) ? `<details class="voir-geste"><summary>${I("player-play", 14)} Voir le geste</summary>${window.Gestes.figure(it.id, 200)}</details>` : ""}</div>
               ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">${I("arrows-shuffle", 18)}</button>` : ""}
             </div>`; }).join("")}
           ${b.note ? `<p class="doux" style="margin-bottom:0">${I("bulb", 16)} ${esc(b.note)}</p>` : ""}
@@ -1437,6 +1437,7 @@
         <div class="ch-phase" id="ch-phase"></div>
         <div class="ch-nom" id="ch-nom"></div>
         <div class="ch-detail" id="ch-detail"></div>
+        <div class="ch-geste" id="ch-geste"></div>
         <div class="ch-anneau">
           <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" class="ch-fond" fill="none"/><circle cx="140" cy="140" r="${R}" class="ch-progres" id="ch-arc" fill="none" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg>
           <div class="ch-temps" id="ch-temps">0:00</div>
@@ -1471,6 +1472,8 @@
       el("ch-temps").textContent = CH.format(reste);
       el("ch-arc").setAttribute("stroke-dashoffset", String(CIRC * (1 - reste / e.duree)));
       el("ch-consigne").textContent = e.consigne || "";
+      const g = e.phase === "travail" && window.Gestes?.existe(e.id) ? e.id : "";
+      if (el("ch-geste").dataset.id !== g) { el("ch-geste").dataset.id = g; el("ch-geste").innerHTML = g ? window.Gestes.figure(g, 170) : ""; }
       el("ch-suivant").innerHTML = n ? `Ensuite : <b>${esc(n.nom)}</b>${n.phase === "travail" && n.detail && n.reps ? " · " + esc(n.detail) : ""}` : "Dernière étape";
       el("ch-play").innerHTML = I(m.enPause ? "player-play" : "player-pause", 30);
       el("ch-fait").hidden = !(e.phase === "travail" && e.reps && !m.enPause);
