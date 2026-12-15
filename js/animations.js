@@ -57,6 +57,22 @@
   const banc = (x1, x2, y) => { const p = boite(x1, x2, y, y + 5, -20, 20, BOIS, BOIS_F); [[x1 + 3, -17], [x2 - 3, -17], [x1 + 3, 17], [x2 - 3, 17]].forEach(([x, z]) => p.push(ligne([x, y + 5, z], [x, SOL, z], 3.5, BOIS_F))); return p; };
   const marche = (x1, x2, y) => boite(x1, x2, y, SOL, -24, 24, GRIS, GRIS_F);
   const tapis = (x1, x2) => [quad([[x1, SOL - 0.5, -22], [x2, SOL - 0.5, -22], [x2, SOL - 0.5, 22], [x1, SOL - 0.5, 22]], "#9fb9d4")];
+  // décor : machines et appareils
+  const roue = (cx, cy, r, w = 2.5) => Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * 2 * Math.PI, b = ((i + 1) / 14) * 2 * Math.PI; return ligne([cx + r * Math.cos(a), cy + r * Math.sin(a), 0], [cx + r * Math.cos(b), cy + r * Math.sin(b), 0], w, METAL); });
+  function siege(x1, x2, y, dos, incl = -90) {          // assise de machine + dossier (incliné de incl °)
+    const p = banc(x1, x2, y), z = 18, b = [dos, y], h = pol(b, 50, incl);
+    p.push(quad([[b[0], b[1], -z], [b[0], b[1], z], [h[0], h[1], z], [h[0], h[1], -z]], BOIS_F));
+    return p;
+  }
+  const cadrePorte = (x) => [...boite(x - 2, x + 2, 14, SOL, 38, 44, MUR, GRIS), ...boite(x - 2, x + 2, 14, SOL, -44, -38, MUR, GRIS), ...boite(x - 2, x + 2, 10, 14, -44, 44, MUR, GRIS)];
+  const eau = () => [{ ...quad([[14, 118, -46], [206, 118, -46], [206, 118, 46], [14, 118, 46]], "rgba(142,197,240,.55)"), fond: true }];
+  // charges tenues (dessinées à chaque image)
+  const VERT = "#3BA776";
+  const haltere = (pr, m) => { pr.push(ligne(add(m, [0, 0, -8]), add(m, [0, 0, 8]), 3, METAL), ligne(add(m, [0, 0, -11]), add(m, [0, 0, -7]), 9, METAL), ligne(add(m, [0, 0, 7]), add(m, [0, 0, 11]), 9, METAL)); };
+  const elast = (pr, a, b) => pr.push({ l: [a, b], w: 2.2, c: VERT, deco: true });
+  const milieu = (a, b) => mul(add(a, b), 0.5);
+  const barre = (pr, a, b, k = 8) => { const d = nrm(sub(b, a)); pr.push({ l: [sub(a, mul(d, k)), add(b, mul(d, k))], w: 3, c: METAL, deco: true }); };
+  const coussin = (pr, a, b) => { const m = milieu(a, b); pr.push({ l: [add(m, [0, 0, -16]), add(m, [0, 0, 16])], w: 8, c: METAL, deco: true }); };
 
   // ---------------- Gestes ----------------
   // per : durée d'un cycle (ms) · f : sens du regard (1 = vers la droite) · kb / eb : pliage genou / coude
@@ -106,15 +122,156 @@
       k: [[0, { hip: [97, 108, 0], t: -88, ank: [98, 176], ha: [102, 112, 14], ha2: [102, 112, -14] }], [0.25, { hip: [104, 108, 0], t: -94, ank: [98, 176], ha: [108, 112, 14], ha2: [108, 112, -14] }], [0.5, { hip: [97, 108, 7], t: -88, ank: [98, 176], ha: [102, 112, 21], ha2: [102, 112, -7] }], [0.75, { hip: [90, 108, 0], t: -82, ank: [98, 176], ha: [94, 112, 14], ha2: [94, 112, -14] }], [1, { hip: [97, 108, 0], t: -88, ank: [98, 176], ha: [102, 112, 14], ha2: [102, 112, -14] }]] },
     respiration: { per: 6000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(30, 76, 149, 32),
       k: [[0, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128, 6] }], [0.4, { hip: [66, 140], t: -94, ank: [104, 176], ha: [82, 126, 6], tete: -6 }], [1, { hip: [66, 140], t: -90, ank: [104, 176], ha: [80, 128, 6] }]] },
+    // ---------- Lot 3 : jambes et hanches ----------
+    lateral: { per: 3200, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 70,
+      k: [[0, { hip: [97, 112, 0], t: -86, ank: [98, 176, 12], ank2: [97, 176, -12], hr: [12, 40] }],
+        [0.13, { hip: [97, 112, 5], t: -86, ank: [98, 166, 26], ank2: [97, 176, -12], hr: [12, 40] }],
+        [0.25, { hip: [97, 112, 11], t: -86, ank: [98, 176, 34], ank2: [97, 176, -12], hr: [12, 40] }],
+        [0.38, { hip: [97, 112, 17], t: -86, ank: [98, 176, 34], ank2: [97, 166, 2], hr: [12, 40] }],
+        [0.5, { hip: [97, 112, 22], t: -86, ank: [98, 176, 34], ank2: [97, 176, 10], hr: [12, 40] }],
+        [0.63, { hip: [97, 112, 17], t: -86, ank: [98, 176, 34], ank2: [97, 166, -4], hr: [12, 40] }],
+        [0.75, { hip: [97, 112, 11], t: -86, ank: [98, 176, 34], ank2: [97, 176, -12], hr: [12, 40] }],
+        [0.88, { hip: [97, 112, 5], t: -86, ank: [98, 166, 20], ank2: [97, 176, -12], hr: [12, 40] }],
+        [1, { hip: [97, 112, 0], t: -86, ank: [98, 176, 12], ank2: [97, 176, -12], hr: [12, 40] }]] },
+    abduction: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(140, 178, 149, 142), vue: 62,
+      k: [[0, { hip: [100, 108], t: -86, ank: [100, 176, 10], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }], [0.12, { hip: [100, 108], t: -86, ank: [100, 176, 10], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }],
+        [0.45, { hip: [100, 108, -3], t: -86, ank: [100, 164, 44], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }], [0.6, { hip: [100, 108, -3], t: -86, ank: [100, 164, 44], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }],
+        [0.92, { hip: [100, 108], t: -86, ank: [100, 176, 10], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }], [1, { hip: [100, 108], t: -86, ank: [100, 176, 10], ank2: [100, 176, -10], ha: [142, 100, 12], ha2: [142, 100, -12] }]] },
+    presse: { per: 3600, fa: 0, f: 1, kb: -1, eb: 1, pied: -60, vue: 36,
+      deco: [...siege(46, 86, 152, 54, -128), ligne([96, 176, 0], [176, 96, 0], 4, METAL), ligne([46, 176, 0], [96, 176, 0], 4, METAL)],
+      charge: (sq, pr) => { const m = milieu(sq.pres.ank, sq.loin.ank); pr.push(quad([add(m, [6, 12, -22]), add(m, [6, 12, 22]), add(m, [14, -10, 22]), add(m, [14, -10, -22])], METAL)); },
+      k: [[0, { hip: [70, 146], t: -128, ank: [126, 116], ha: [76, 150, 22] }], [0.12, { hip: [70, 146], t: -128, ank: [126, 116], ha: [76, 150, 22] }], [0.45, { hip: [70, 146], t: -128, ank: [104, 124], ha: [76, 150, 22] }], [0.6, { hip: [70, 146], t: -128, ank: [104, 124], ha: [76, 150, 22] }], [1, { hip: [70, 146], t: -128, ank: [126, 116], ha: [76, 150, 22] }]] },
+    leg_ext: { per: 3600, fa: 0, f: 1, kb: -1, eb: 1, pied: 10, deco: siege(46, 94, 142, 48),
+      charge: (sq, pr) => coussin(pr, sq.pres.ank, sq.loin.ank),
+      k: [[0, { hip: [70, 135], t: -92, ank: [104, 170], ha: [74, 144, 22] }], [0.1, { hip: [70, 135], t: -92, ank: [104, 170], ha: [74, 144, 22] }], [0.4, { hip: [70, 135], t: -92, ank: [136, 130], ha: [74, 144, 22] }], [0.55, { hip: [70, 135], t: -92, ank: [136, 130], ha: [74, 144, 22] }], [1, { hip: [70, 135], t: -92, ank: [104, 170], ha: [74, 144, 22] }]] },
+    ext_genou: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 10, deco: chaise(30, 76, 149, 32),
+      charge: (sq, pr) => elast(pr, sq.pres.ank, [72, 176, 14]),
+      k: [[0, { hip: [64, 140], t: -90, ank: [102, 174], ank2: [100, 176], ha: [70, 146, 20] }], [0.1, { hip: [64, 140], t: -90, ank: [102, 174], ank2: [100, 176], ha: [70, 146, 20] }], [0.42, { hip: [64, 140], t: -90, ank: [130, 136], ank2: [100, 176], ha: [70, 146, 20] }], [0.56, { hip: [64, 140], t: -90, ank: [130, 136], ank2: [100, 176], ha: [70, 146, 20] }], [1, { hip: [64, 140], t: -90, ank: [102, 174], ank2: [100, 176], ha: [70, 146, 20] }]] },
+    leg_curl: { per: 3600, fa: 0, f: -1, kb: 1, eb: 1, pied: 180, deco: banc(40, 162, 142),
+      charge: (sq, pr) => coussin(pr, sq.pres.ank, sq.loin.ank),
+      k: [[0, { hip: [124, 134], t: 180, ank: [190, 137], ha: [50, 144, 14] }], [0.1, { hip: [124, 134], t: 180, ank: [190, 137], ha: [50, 144, 14] }], [0.42, { hip: [124, 134], t: 180, ank: [152, 102], ha: [50, 144, 14] }], [0.56, { hip: [124, 134], t: 180, ank: [152, 102], ha: [50, 144, 14] }], [1, { hip: [124, 134], t: 180, ank: [190, 137], ha: [50, 144, 14] }]] },
+    roumain: { per: 4000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      charge: (sq, pr) => { haltere(pr, sq.pres.main); haltere(pr, sq.loin.main); },
+      k: [[0, { hip: [97, 108], t: -88, ank: [98, 176], hr: [4, 46] }], [0.1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [4, 46] }], [0.45, { hip: [82, 113], t: -32, ank: [98, 176], hr: [-6, 48] }], [0.56, { hip: [82, 113], t: -32, ank: [98, 176], hr: [-6, 48] }], [0.92, { hip: [97, 108], t: -88, ank: [98, 176], hr: [4, 46] }], [1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [4, 46] }]] },
+    swing: { per: 1800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      charge: (sq, pr) => { const m = milieu(sq.pres.main, sq.loin.main); pr.push(ligne(add(m, [0, 0, -5]), add(m, [0, 0, 5]), 3, METAL), { b: add(m, [0, 9, 0]), r: 7.5, c: METAL }); },
+      k: [[0, { hip: [84, 114], t: -40, ank: [98, 176], hr: [-22, 43, 4] }], [0.5, { hip: [100, 108], t: -90, ank: [98, 176], hr: [47, 6, 4] }], [1, { hip: [84, 114], t: -40, ank: [98, 176], hr: [-22, 43, 4] }]] },
+    goblet: { per: 3800, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      charge: (sq, pr) => { const m = milieu(sq.pres.main, sq.loin.main); pr.push({ l: [add(m, [0, -7, 0]), add(m, [0, 7, 0])], w: 3, c: METAL, deco: true }, { l: [add(m, [0, -10, 0]), add(m, [0, -6, 0])], w: 10, c: METAL, deco: true }, { l: [add(m, [0, 6, 0]), add(m, [0, 10, 0])], w: 10, c: METAL, deco: true }); },
+      k: [tenir(0, { hip: [97, 108], t: -88, ank: [98, 176], hr: [22, 20, 4] }), tenir(0.1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [22, 20, 4] }), [0.45, { hip: [74, 140], t: -62, ank: [98, 176], hr: [22, 20, 4] }], [0.58, { hip: [74, 140], t: -62, ank: [98, 176], hr: [22, 20, 4] }], tenir(0.92, { hip: [97, 108], t: -88, ank: [98, 176], hr: [22, 20, 4] }), tenir(1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [22, 20, 4] })] },
+
+    // ---------- Lot 4 : haut du corps et gainage ----------
+    pompes_genoux: { per: 3400, fa: 0, f: -1, kb: 1, eb: 1, pied: 170, deco: tapis(60, 205),
+      k: [[0, { hip: [134, 152], t: -156, ank: [192, 170], ha: [90, 178] }], [0.12, { hip: [134, 152], t: -156, ank: [192, 170], ha: [90, 178] }], [0.5, { hip: [132, 161], t: -169, ank: [192, 170], ha: [90, 178] }], [0.62, { hip: [132, 161], t: -169, ank: [192, 170], ha: [90, 178] }], [1, { hip: [134, 152], t: -156, ank: [192, 170], ha: [90, 178] }]] },
+    planche_genoux: { per: 4400, fa: 0, f: -1, kb: 1, eb: -1, pied: 170, deco: tapis(50, 205),
+      k: [[0, { hip: [138, 162], t: -170, ank: [196, 170], ha: [66, 177] }], [0.5, { hip: [138, 160], t: -169, ank: [196, 170], ha: [66, 177], tete: -5 }], [1, { hip: [138, 162], t: -170, ank: [196, 170], ha: [66, 177] }]] },
+    developpe: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: chaise(30, 76, 149, 32), vue: 55,
+      charge: (sq, pr) => { haltere(pr, sq.pres.main); haltere(pr, sq.loin.main); },
+      k: [[0, { hip: [62, 140], t: -90, ank: [102, 176], hr: [4, -2, 30] }], [0.1, { hip: [62, 140], t: -90, ank: [102, 176], hr: [4, -2, 30] }], [0.45, { hip: [62, 140], t: -90, ank: [102, 176], hr: [2, -46, 20] }], [0.56, { hip: [62, 140], t: -90, ank: [102, 176], hr: [2, -46, 20] }], [1, { hip: [62, 140], t: -90, ank: [102, 176], hr: [4, -2, 30] }]] },
+    pousse_elast: { per: 3000, fa: 14, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 40,
+      charge: (sq, pr) => { elast(pr, sq.pres.main, add(sq.pres.S, [-6, 4, 0])); elast(pr, sq.loin.main, add(sq.loin.S, [-6, 4, 0])); elast(pr, add(sq.pres.S, [-6, 4, 0]), add(sq.loin.S, [-6, 4, 0])); },
+      k: [[0, { hip: [97, 108], t: -88, ank: [104, 176], ank2: [86, 176], hr: [14, 8, 20] }], [0.1, { hip: [97, 108], t: -88, ank: [104, 176], ank2: [86, 176], hr: [14, 8, 20] }], [0.45, { hip: [97, 108], t: -88, ank: [104, 176], ank2: [86, 176], hr: [47, 4, 12] }], [0.56, { hip: [97, 108], t: -88, ank: [104, 176], ank2: [86, 176], hr: [47, 4, 12] }], [1, { hip: [97, 108], t: -88, ank: [104, 176], ank2: [86, 176], hr: [14, 8, 20] }]] },
+    pousse_assis: { per: 3000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: siege(46, 90, 142, 48), vue: 40,
+      charge: (sq, pr) => { barre(pr, sq.pres.main, sq.loin.main, 3); },
+      k: [[0, { hip: [66, 134], t: -92, ank: [104, 176], hr: [14, 8, 20] }], [0.1, { hip: [66, 134], t: -92, ank: [104, 176], hr: [14, 8, 20] }], [0.45, { hip: [66, 134], t: -92, ank: [104, 176], hr: [47, 4, 14] }], [0.56, { hip: [66, 134], t: -92, ank: [104, 176], hr: [47, 4, 14] }], [1, { hip: [66, 134], t: -92, ank: [104, 176], hr: [14, 8, 20] }]] },
+    tirage_elast: { per: 3000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [...boite(196, 202, 70, SOL, -4, 4, GRIS, GRIS_F)], vue: 40,
+      charge: (sq, pr) => { elast(pr, sq.pres.main, [196, 92, 0]); elast(pr, sq.loin.main, [196, 92, 0]); },
+      k: [[0, { hip: [97, 110], t: -86, ank: [100, 176], hr: [48, 10, 10] }], [0.1, { hip: [97, 110], t: -86, ank: [100, 176], hr: [48, 10, 10] }], [0.45, { hip: [97, 110], t: -88, ank: [100, 176], hr: [6, 26, 20] }], [0.56, { hip: [97, 110], t: -88, ank: [100, 176], hr: [6, 26, 20] }], [1, { hip: [97, 110], t: -86, ank: [100, 176], hr: [48, 10, 10] }]] },
+    tirage_assis: { per: 3200, fa: 0, f: 1, kb: -1, eb: 1, pied: -70, vue: 36,
+      deco: [...boite(40, 110, 150, 158, -16, 16, BOIS, BOIS_F), ligne([50, 158, 0], [50, SOL, 0], 4, METAL), ligne([100, 158, 0], [100, SOL, 0], 4, METAL), ...boite(150, 156, 130, SOL, -18, 18, GRIS, GRIS_F), ...boite(196, 204, 40, SOL, -6, 6, GRIS, GRIS_F)],
+      charge: (sq, pr) => { const m = milieu(sq.pres.main, sq.loin.main); barre(pr, sq.pres.main, sq.loin.main, 3); pr.push({ l: [m, [196, 120, 0]], w: 1.6, c: METAL, deco: true }); },
+      k: [[0, { hip: [76, 142], t: -76, ank: [146, 160], hr: [48, 14, 8] }], [0.1, { hip: [76, 142], t: -76, ank: [146, 160], hr: [48, 14, 8] }], [0.45, { hip: [76, 142], t: -92, ank: [146, 160], hr: [8, 30, 16] }], [0.56, { hip: [76, 142], t: -92, ank: [146, 160], hr: [8, 30, 16] }], [1, { hip: [76, 142], t: -76, ank: [146, 160], hr: [48, 14, 8] }]] },
+    rowing_haltere: { per: 3200, fa: 0, f: 1, kb: -1, eb: -1, pied: 0, deco: banc(120, 172, 149),
+      charge: (sq, pr) => haltere(pr, sq.pres.main),
+      k: [[0, { hip: [82, 112], t: -16, ank: [96, 176, 12], ank2: [110, 176, -12], ha: [122, 150, 14], ha2: [134, 147, -12] }], [0.1, { hip: [82, 112], t: -16, ank: [96, 176, 12], ank2: [110, 176, -12], ha: [122, 150, 14], ha2: [134, 147, -12] }],
+        [0.45, { hip: [82, 112], t: -16, ank: [96, 176, 12], ank2: [110, 176, -12], ha: [104, 114, 18], ha2: [134, 147, -12] }], [0.56, { hip: [82, 112], t: -16, ank: [96, 176, 12], ank2: [110, 176, -12], ha: [104, 114, 18], ha2: [134, 147, -12] }],
+        [1, { hip: [82, 112], t: -16, ank: [96, 176, 12], ank2: [110, 176, -12], ha: [122, 150, 14], ha2: [134, 147, -12] }]] },
+    tirage_vertical: { per: 3200, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [...siege(46, 90, 142, 48, -90).slice(0, 9), ...boite(46, 54, 14, SOL, -6, 6, GRIS, GRIS_F)], vue: 55,
+      charge: (sq, pr) => { const m = milieu(sq.pres.main, sq.loin.main); barre(pr, sq.pres.main, sq.loin.main, 10); pr.push({ l: [m, [m[0], 14, 0]], w: 1.6, c: METAL, deco: true }); },
+      k: [[0, { hip: [68, 135], t: -84, ank: [104, 176], hr: [4, -47, 30] }], [0.1, { hip: [68, 135], t: -84, ank: [104, 176], hr: [4, -47, 30] }], [0.45, { hip: [68, 135], t: -80, ank: [104, 176], hr: [10, -2, 26] }], [0.56, { hip: [68, 135], t: -80, ank: [104, 176], hr: [10, -2, 26] }], [1, { hip: [68, 135], t: -84, ank: [104, 176], hr: [4, -47, 30] }]] },
+    face_pull: { per: 3000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [...boite(196, 202, 30, SOL, -4, 4, GRIS, GRIS_F)], vue: 45,
+      charge: (sq, pr) => { elast(pr, sq.pres.main, [196, 50, 0]); elast(pr, sq.loin.main, [196, 50, 0]); },
+      k: [[0, { hip: [97, 108], t: -86, ank: [100, 176], hr: [47, -10, 8] }], [0.1, { hip: [97, 108], t: -86, ank: [100, 176], hr: [47, -10, 8] }], [0.45, { hip: [97, 108], t: -90, ank: [100, 176], hr: [10, -16, 30] }], [0.56, { hip: [97, 108], t: -90, ank: [100, 176], hr: [10, -16, 30] }], [1, { hip: [97, 108], t: -86, ank: [100, 176], hr: [47, -10, 8] }]] },
+    curl: { per: 3000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 40,
+      charge: (sq, pr) => { haltere(pr, sq.pres.main); haltere(pr, sq.loin.main); },
+      k: [[0, { hip: [97, 108], t: -88, ank: [98, 176], hr: [6, 48, 18] }], [0.1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [6, 48, 18] }], [0.45, { hip: [97, 108], t: -88, ank: [98, 176], hr: [20, 6, 18] }], [0.56, { hip: [97, 108], t: -88, ank: [98, 176], hr: [20, 6, 18] }], [1, { hip: [97, 108], t: -88, ank: [98, 176], hr: [6, 48, 18] }]] },
+    dead_bug: { per: 5200, fa: 0, f: -1, kb: -1, eb: 1, pied: 260, deco: tapis(30, 200),
+      k: [[0, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }], [0.08, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }],
+        [0.3, { hip: [124, 170], t: 180, ank: [188, 160], ank2: [158, 136], ha: [76, 122, 16], ha2: [30, 164, -16] }], [0.42, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }],
+        [0.58, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }],
+        [0.8, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [188, 160], ha: [30, 164, 16], ha2: [76, 122, -16] }], [0.92, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }],
+        [1, { hip: [124, 170], t: 180, ank: [158, 136], ank2: [158, 136], ha: [76, 122, 16], ha2: [76, 122, -16] }]] },
+    bird_dog: { per: 5200, fa: 0, f: 1, kb: -1, eb: 1, pied: 170, deco: tapis(30, 190),
+      k: [[0, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }], [0.08, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }],
+        [0.3, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [14, 138], ha: [174, 128, 16], ha2: [128, 178, -14] }], [0.42, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }],
+        [0.58, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }],
+        [0.8, { hip: [80, 140], t: -2, ank: [14, 138], ank2: [46, 176], ha: [128, 178, 14], ha2: [174, 128, -16] }], [0.92, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }],
+        [1, { hip: [80, 140], t: -2, ank: [46, 176], ank2: [46, 176], ha: [128, 178, 14], ha2: [128, 178, -14] }]] },
+    pallof: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [...boite(94, 102, 50, SOL, -78, -70, GRIS, GRIS_F)], vue: 40,
+      charge: (sq, pr) => elast(pr, milieu(sq.pres.main, sq.loin.main), [98, 84, -70]),
+      k: [[0, { hip: [97, 110], t: -88, ank: [98, 176, 16], ank2: [98, 176, -16], hr: [14, 22, 3] }], [0.1, { hip: [97, 110], t: -88, ank: [98, 176, 16], ank2: [98, 176, -16], hr: [14, 22, 3] }], [0.45, { hip: [97, 110], t: -88, ank: [98, 176, 16], ank2: [98, 176, -16], hr: [46, 16, 2] }], [0.56, { hip: [97, 110], t: -88, ank: [98, 176, 16], ank2: [98, 176, -16], hr: [46, 16, 2] }], [1, { hip: [97, 110], t: -88, ank: [98, 176, 16], ank2: [98, 176, -16], hr: [14, 22, 3] }]] },
+
+    // ---------- Lot 5 : cardio, machines, étirement ----------
+    marche_avant: { per: 1300, lin: false, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      k: [[0, { hip: [98, 107], t: -87, ank: [116, 176], ank2: [80, 174], hr: [-12, 46], hr2: [14, 46] }],
+        [0.25, { hip: [98, 109], t: -87, ank: [98, 176], ank2: [100, 164], hr: [1, 48], hr2: [1, 48] }],
+        [0.5, { hip: [98, 107], t: -87, ank: [80, 174], ank2: [116, 176], hr: [14, 46], hr2: [-12, 46] }],
+        [0.75, { hip: [98, 109], t: -87, ank: [100, 164], ank2: [98, 176], hr: [1, 48], hr2: [1, 48] }],
+        [1, { hip: [98, 107], t: -87, ank: [116, 176], ank2: [80, 174], hr: [-12, 46], hr2: [14, 46] }]] },
+    jogging: { per: 760, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      k: [[0, { hip: [100, 106], t: -80, ank: [120, 176], ank2: [74, 158], hr: [-14, 30], hr2: [18, 26] }],
+        [0.25, { hip: [100, 102], t: -80, ank: [92, 168], ank2: [112, 152], hr: [2, 32], hr2: [2, 32] }],
+        [0.5, { hip: [100, 106], t: -80, ank: [74, 158], ank2: [120, 176], hr: [18, 26], hr2: [-14, 30] }],
+        [0.75, { hip: [100, 102], t: -80, ank: [112, 152], ank2: [92, 168], hr: [2, 32], hr2: [2, 32] }],
+        [1, { hip: [100, 106], t: -80, ank: [120, 176], ank2: [74, 158], hr: [-14, 30], hr2: [18, 26] }]] },
+    tapis_course: { per: 1300, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, vue: 36,
+      deco: [...boite(44, 176, 170, SOL, -24, 24, "#4a5563", METAL), ligne([168, 170, 22], [160, 98, 22], 3, METAL), ligne([168, 170, -22], [160, 98, -22], 3, METAL), ...boite(154, 166, 92, 100, -24, 24, GRIS, GRIS_F)],
+      k: [[0, { hip: [98, 101], t: -86, ank: [116, 170], ank2: [80, 168], hr: [-12, 46], hr2: [14, 46] }],
+        [0.25, { hip: [98, 103], t: -86, ank: [98, 170], ank2: [100, 158], hr: [1, 48], hr2: [1, 48] }],
+        [0.5, { hip: [98, 101], t: -86, ank: [80, 168], ank2: [116, 170], hr: [14, 46], hr2: [-12, 46] }],
+        [0.75, { hip: [98, 103], t: -86, ank: [100, 158], ank2: [98, 170], hr: [1, 48], hr2: [1, 48] }],
+        [1, { hip: [98, 101], t: -86, ank: [116, 170], ank2: [80, 168], hr: [-12, 46], hr2: [14, 46] }]] },
+    velo: { per: 1500, lin: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, vue: 30,
+      deco: [...roue(52, 158, 23), ...roue(168, 158, 23), ligne([52, 158, 0], [110, 158, 0], 3, METAL), ligne([110, 158, 0], [84, 112, 0], 3.5, METAL), ligne([84, 112, 0], [146, 110, 0], 3.5, METAL), ligne([110, 158, 0], [146, 112, 0], 3.5, METAL), ligne([146, 106, 0], [168, 158, 0], 3, METAL), ligne([146, 112, 0], [148, 98, 0], 3, METAL), ligne([148, 98, -16], [148, 98, 16], 3, METAL), ligne([76, 110, 0], [92, 110, 0], 5, "#2A2A36")],
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = rad((i / 8) * 360); return [i / 8, { hip: [86, 105], t: -57, ank: [110 + 15 * Math.cos(a), 158 + 15 * Math.sin(a), 9], ank2: [110 - 15 * Math.cos(a), 158 - 15 * Math.sin(a), -9], ha: [148, 98, 15], ha2: [148, 98, -15] }]; }) },
+    velo_allonge: { per: 1600, lin: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, vue: 30,
+      deco: [...siege(52, 92, 150, 56, -118), ligne([92, 160, 0], [126, 146, 0], 4, METAL), ...boite(40, 150, 176, SOL, -20, 20, GRIS, GRIS_F), ligne([72, 160, 0], [72, 176, 0], 4, METAL)],
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = rad((i / 8) * 360); return [i / 8, { hip: [74, 144], t: -116, ank: [128 + 13 * Math.cos(a), 142 + 13 * Math.sin(a), 9], ank2: [128 - 13 * Math.cos(a), 142 - 13 * Math.sin(a), -9], ha: [80, 150, 22], ha2: [80, 150, -22] }]; }) },
+    elliptique: { per: 1800, lin: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, vue: 34,
+      deco: [...boite(50, 170, 174, SOL, -20, 20, GRIS, GRIS_F), ligne([160, 174, 0], [152, 70, 0], 4, METAL), ...boite(146, 158, 62, 72, -12, 12, "#4a5563", METAL)],
+      charge: (sq, pr) => { pr.push(ligne(sq.pres.main, [150, 150, 20], 3, METAL), ligne(sq.loin.main, [150, 150, -20], 3, METAL)); },
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = rad((i / 8) * 360); return [i / 8, { hip: [98, 103], t: -86, ank: [100 + 18 * Math.cos(a), 166 + 5 * Math.sin(a), 10], ank2: [100 - 18 * Math.cos(a), 166 - 5 * Math.sin(a), -10], ha: [124 - 10 * Math.cos(a), 86, 18], ha2: [124 + 10 * Math.cos(a), 86, -18] }]; }) },
+    rameur: { per: 3000, fa: 0, f: 1, kb: -1, eb: -1, pied: -60, vue: 34,
+      deco: [...boite(30, 190, 166, 172, -6, 6, GRIS, GRIS_F), ligne([40, 172, 0], [40, SOL, 0], 4, METAL), ligne([180, 172, 0], [180, SOL, 0], 4, METAL), ...boite(176, 192, 120, 166, -14, 14, "#4a5563", METAL)],
+      charge: (sq, pr) => { const m = milieu(sq.pres.main, sq.loin.main); barre(pr, sq.pres.main, sq.loin.main, 4); pr.push({ l: [m, [176, 138, 0]], w: 1.4, c: METAL, deco: true }); },
+      k: [[0, { hip: [104, 158], t: -64, ank: [150, 160], ha: [150, 132, 12] }], [0.3, { hip: [86, 158], t: -66, ank: [150, 160], ha: [130, 134, 12] }], [0.48, { hip: [84, 158], t: -106, ank: [150, 160], ha: [96, 130, 14] }], [0.56, { hip: [84, 158], t: -106, ank: [150, 160], ha: [96, 130, 14] }], [0.75, { hip: [86, 158], t: -66, ank: [150, 160], ha: [132, 134, 12] }], [1, { hip: [104, 158], t: -64, ank: [150, 160], ha: [150, 132, 12] }]] },
+    stepper: { per: 1400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, vue: 34,
+      deco: [...boite(76, 132, 172, SOL, -22, 22, GRIS, GRIS_F), ligne([128, 172, 20], [128, 100, 20], 3, METAL), ligne([128, 172, -20], [128, 100, -20], 3, METAL)],
+      k: [[0, { hip: [98, 104], t: -86, ank: [104, 154], ank2: [104, 168], ha: [128, 100, 20], ha2: [128, 100, -20] }], [0.5, { hip: [98, 104], t: -86, ank: [104, 168], ank2: [104, 154], ha: [128, 100, 20], ha2: [128, 100, -20] }], [1, { hip: [98, 104], t: -86, ank: [104, 154], ank2: [104, 168], ha: [128, 100, 20], ha2: [128, 100, -20] }]] },
+    natation: { per: 2400, lin: true, fa: 0, f: -1, kb: 1, eb: 1, pied: 180, deco: eau(), vue: 28,
+      k: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = rad(180 - (i / 8) * 360), b = a + Math.PI, j = i % 2 ? 1 : -1;
+        return [i / 8, { hip: [132, 122], t: 182, ank: [198, 122 + 6 * j], ank2: [198, 122 - 6 * j], hr: [46 * Math.cos(a), 46 * Math.sin(a) * 0.8, 16], hr2: [46 * Math.cos(b), 46 * Math.sin(b) * 0.8, -16] }]; }) },
+    pecs: { per: 5000, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: cadrePorte(114), vue: 55,
+      k: [[0, { hip: [96, 108], t: -88, ank: [96, 176, 10], ank2: [96, 176, -10], ha: [112, 36, 40], ha2: [112, 36, -40] }], [0.45, { hip: [104, 108], t: -84, ank: [96, 176, 10], ank2: [96, 176, -10], ha: [112, 36, 40], ha2: [112, 36, -40], tete: -4 }], [0.6, { hip: [104, 108], t: -84, ank: [96, 176, 10], ank2: [96, 176, -10], ha: [112, 36, 40], ha2: [112, 36, -40], tete: -4 }], [1, { hip: [96, 108], t: -88, ank: [96, 176, 10], ank2: [96, 176, -10], ha: [112, 36, 40], ha2: [112, 36, -40] }]] },
   };
+  ANIM.lateral_bande = { ...ANIM.lateral, k: ANIM.lateral.k.map(([t, p]) => [t, { ...p, hip: [p.hip[0], p.hip[1] + 6, p.hip[2]] }]), charge: (sq, pr) => elast(pr, sq.pres.genou, sq.loin.genou) };
   // exercice (id de exercices.js) → geste
   const GESTE_DE = {
-    assis_debout: "chaise", squat_chaise: "chaise", squat: "squat", goblet_squat: "squat",
+    assis_debout: "chaise", squat_chaise: "chaise", squat: "squat", goblet_squat: "goblet",
     chaise_murale: "chaise_murale", pompes_mur: "mur", gainage_mur: "mur",
     pompes_inclinees: "inclinee", planche: "planche", pont_fessier: "pont",
     marche_place: "marche", cardio_maison: "marche", montee_step: "step", fente_arriere_appui: "fente",
     etir_mollets: "mollets", etir_cuisses: "cuisse", etir_ischios_assis: "ischios", cercles_bras: "bras",
     rotations_bassin: "bassin", respiration: "respiration",
+    pas_chasses: "lateral", abduction_elastique: "lateral_bande", abduction_debout: "abduction",
+    presse_cuisses: "presse", leg_extension: "leg_ext", extension_genou_assis: "ext_genou", leg_curl: "leg_curl",
+    souleve_roumain: "roumain", kb_swing: "swing",
+    pompes_genoux: "pompes_genoux", planche_genoux: "planche_genoux", developpe_halteres_assis: "developpe", shoulder_press: "developpe",
+    developpe_elastique: "pousse_elast", chest_press: "pousse_assis", rowing_elastique: "tirage_elast", rowing_machine: "tirage_assis",
+    rowing_haltere: "rowing_haltere", tirage_vertical: "tirage_vertical", face_pull: "face_pull", curl_halteres: "curl",
+    dead_bug: "dead_bug", bird_dog: "bird_dog", pallof: "pallof",
+    marche_ext: "marche_avant", jogging: "jogging", tapis_marche: "tapis_course", velo: "velo", velo_allonge: "velo_allonge",
+    elliptique: "elliptique", rameur: "rameur", stepper: "stepper", natation: "natation", etir_pectoraux: "pecs",
   };
 
   // ---------------- Interpolation des positions clés ----------------
