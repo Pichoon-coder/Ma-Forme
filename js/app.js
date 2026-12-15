@@ -1439,10 +1439,13 @@
         <div class="ch-phase" id="ch-phase"></div>
         <div class="ch-nom" id="ch-nom"></div>
         <div class="ch-detail" id="ch-detail"></div>
-        <div class="ch-geste" id="ch-geste"></div>
-        <div class="ch-anneau">
-          <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" class="ch-fond" fill="none"/><circle cx="140" cy="140" r="${R}" class="ch-progres" id="ch-arc" fill="none" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg>
-          <div class="ch-temps" id="ch-temps">0:00</div>
+        <div class="ch-anneau" id="ch-anneau">
+          <div class="ch-temps-haut" id="ch-temps-haut"></div>
+          <div class="ch-cercle">
+            <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" class="ch-fond" fill="none"/><circle cx="140" cy="140" r="${R}" class="ch-progres" id="ch-arc" fill="none" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg>
+            <div class="ch-temps" id="ch-temps">0:00</div>
+            <div class="ch-geste" id="ch-geste"></div>
+          </div>
         </div>
         <button class="bouton ch-fait" id="ch-fait" hidden>${I("check", 20)} Fait, exercice suivant</button>
         <div class="ch-consigne" id="ch-consigne"></div>
@@ -1471,11 +1474,13 @@
       if (!m.enPause) m.repris = false;
       el("ch-nom").textContent = e.nom;
       el("ch-detail").textContent = e.detail || "";
-      el("ch-temps").textContent = CH.format(reste);
+      el("ch-temps").textContent = el("ch-temps-haut").textContent = CH.format(reste);
       el("ch-arc").setAttribute("stroke-dashoffset", String(CIRC * (1 - reste / e.duree)));
       el("ch-consigne").textContent = e.consigne || "";
-      const g = e.phase === "travail" && window.Gestes?.existe(e.id) ? e.id : "";
-      if (el("ch-geste").dataset.id !== g) { el("ch-geste").dataset.id = g; el("ch-geste").innerHTML = g ? window.Gestes.figure(g, 170) : ""; }
+      // le geste dans le cercle (pendant l'exercice, ou le prochain pendant « Prépare-toi » et le repos)
+      const cible = e.phase === "travail" ? e : n?.phase === "travail" ? n : null;
+      const g = cible && window.Gestes?.existe(cible.id) ? cible.id : "";
+      if (el("ch-geste").dataset.id !== g) { el("ch-geste").dataset.id = g; el("ch-geste").innerHTML = g ? window.Gestes.figure(g, 200) : ""; el("ch-anneau").classList.toggle("avec-geste", !!g); }
       el("ch-suivant").innerHTML = n ? `Ensuite : <b>${esc(n.nom)}</b>${n.phase === "travail" && n.detail && n.reps ? " · " + esc(n.detail) : ""}` : "Dernière étape";
       el("ch-play").innerHTML = I(m.enPause ? "player-play" : "player-pause", 30);
       el("ch-fait").hidden = !(e.phase === "travail" && e.reps && !m.enPause);
