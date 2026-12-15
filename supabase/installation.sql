@@ -373,3 +373,7 @@ $job$);
 
 -- Raccourci Santé désactivable (Profil › Montre & app Santé) quand Garmin Connect suffit
 alter table public.profils add column if not exists raccourci_sante boolean default true;
+
+-- Objectifs choisis (Profil › Mes objectifs) : poids, sport, repas (menus), cal (journal).
+-- Vide = pas encore choisi : l'appli affiche tout et propose le choix une fois.
+alter table public.profils add column if not exists modules text[];

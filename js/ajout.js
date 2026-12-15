@@ -25,33 +25,38 @@
   // ---------------- Menu principal ----------------
   async function menu() {
     const { etat, aujourdhui, esc, LIEN_SYNCHRO } = A();
-    const p = etat.profil;
+    const p = etat.profil, m = (id) => A().mod(id);
     ouvrir(`<h2>Ajouter</h2><div class="doux">Disponible depuis tous les écrans</div>
       <div id="plan-prevu"></div>
       <div class="choix-ajout">
-        <button data-choix="pesee"><span class="ico-tuile t-indigo">${I("scale", 22)}</span>Pesée</button>
-        <button data-choix="aliment"><span class="ico-tuile t-orange">${I("search", 22)}</span>Aliment</button>
-        <button data-choix="scan"><span class="ico-tuile t-orange">${I("barcode", 22)}</span>Code-barres</button>
-        <button data-choix="activite"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Activité</button>
+        ${m("poids") ? `<button data-choix="pesee"><span class="ico-tuile t-indigo">${I("scale", 22)}</span>Pesée</button>` : ""}
+        ${m("cal") ? `<button data-choix="aliment"><span class="ico-tuile t-orange">${I("search", 22)}</span>Aliment</button>
+        <button data-choix="scan"><span class="ico-tuile t-orange">${I("barcode", 22)}</span>Code-barres</button>` : ""}
+        ${m("sport") ? `<button data-choix="activite"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Activité</button>
         <button data-choix="pas"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Pas</button>
-        <button data-choix="seance"><span class="ico-tuile t-indigo">${I("barbell", 22)}</span>Séance du jour</button>
-        <button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${A().montreReliee(p) ? "Synchro montre" : "Relier la montre"}</button>
+        <button data-choix="seance"><span class="ico-tuile t-indigo">${I("barbell", 22)}</span>Séance du jour</button>` : ""}
+        ${m("sport") || m("cal") || m("poids") ? `<button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${A().montreReliee(p) ? "Synchro montre" : "Relier la montre"}</button>` : ""}
+        ${m("repas") ? `<button data-choix="semaine"><span class="ico-tuile t-vert">${I("calendar-week", 22)}</span>Menus</button><button data-choix="placard"><span class="ico-tuile t-orange">${I("fridge", 22)}</span>Placard</button>` : ""}
       </div>`);
-    q('[data-choix="pesee"]').onclick = pesee;
-    q('[data-choix="aliment"]').onclick = () => aliment();
-    q('[data-choix="scan"]').onclick = () => aliment(null, true);
-    q('[data-choix="activite"]').onclick = activite;
-    q('[data-choix="pas"]').onclick = () => pas();
-    q('[data-choix="seance"]').onclick = () => aller("#sport");
-    q('[data-choix="montre"]').onclick = (e) => {
+    const sur = (c, f) => { const b = q(`[data-choix="${c}"]`); if (b) b.onclick = f; };
+    sur("pesee", pesee);
+    sur("aliment", () => aliment());
+    sur("scan", () => aliment(null, true));
+    sur("activite", activite);
+    sur("pas", () => pas());
+    sur("seance", () => aller("#sport"));
+    sur("semaine", () => aller("#menus-semaine"));
+    sur("placard", () => aller("#placard"));
+    sur("montre", (e) => {
       fermer();
       if (p.garmin_relie) window.Garmin.synchroniser();
       else if (A().santeActif(p)) location.href = LIEN_SYNCHRO;
       else location.hash = "#profil-garmin";
-    };
+    });
 
     // Prochain repas prévu (menus de la semaine) pas encore noté
     try {
+      if (!m("repas")) return;
       const auj = aujourdhui(), plan = await window.EcranMenus.repasDuJour(auj);
       const notes = plan ? (await A().DB.journal(auj)).entrees : [];
       const ordre = ["petit_dej", "dejeuner", "collation", "diner"];
