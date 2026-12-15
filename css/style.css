@@ -178,11 +178,19 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .ch-nom { font-size: 1.6rem; font-weight: 800; margin-top: 4px; line-height: 1.15; }
 .ch-detail { color: var(--ph); font-weight: 700; font-size: 1.1rem; min-height: 1.4em; }
 .ch-anneau { position: relative; width: min(62vw, 250px); margin: 6px auto 2px; }
+.ch-geste:not(:empty) + .ch-anneau { width: min(42vw, 170px); }
+.ch-geste:not(:empty) + .ch-anneau .ch-temps { font-size: 2.5rem; }
 .ch-anneau svg { width: 100%; transform: rotate(-90deg); }
 .ch-fond { fill: none; stroke: var(--bord); stroke-width: 16; }
 .ch-progres { fill: none; stroke: var(--ph); stroke-width: 16; stroke-linecap: round; transition: stroke .3s; }
 .ch-temps { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(3rem, 17vw, 4.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
 .ch-fait { background: var(--succes); margin: 4px 0 6px; }
+.voir-geste { margin-top: 6px; }
+.voir-geste summary { cursor: pointer; color: var(--principal-texte); font-weight: 600; font-size: .85rem; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.voir-geste summary::-webkit-details-marker { display: none; }
+.voir-geste svg.geste { display: block; margin: 6px auto 0; max-width: 100%; height: auto; }
+.ch-geste { display: flex; justify-content: center; }
+.ch-geste:empty { display: none; }
 .ch-consigne { color: var(--doux); font-size: .88rem; margin: 6px 4px; }
 .ch-suivant { background: var(--carte); border: 1px solid var(--bord); border-radius: 12px; padding: 10px; font-size: .95rem; }
 .ch-boutons { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 12px 0; }
