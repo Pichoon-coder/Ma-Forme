@@ -325,7 +325,8 @@
   }
 
   // ---------------- Caméra et dessin ----------------
-  const C = { peau: ["#F1BF98", "#D9A27C"], maillot: ["#FF6B5A", "#D94E3F"], short: ["#0E3B66", "#0A2A49"], chaus: ["#2A2A36", "#1c1c25"], chev: "#3b2a20" };
+  // mannequin neutre, comme le mannequin 3D : corps gris clair, articulations corail (pas d'habits, pas de cheveux)
+  const C = { corps: ["#D5DBE3", "#B7C1CD"], art: ["#FF6B5A", "#E0574A"] };
   function camera(yaw) {
     const cy = Math.cos(rad(yaw)), sy = Math.sin(rad(yaw)), PITCH = rad(18), sp = Math.sin(PITCH), cp = Math.cos(PITCH);
     return (p) => {
@@ -344,18 +345,20 @@
     [["loin", 1], ["pres", 0]].forEach(([k, i]) => {
       const m = sq[k];
       biais = i ? -4 : 4;
-      seg(m.H, m.genou, 13, C.short[i]);
-      seg(m.genou, m.ank, 10, C.peau[i]);
-      seg(m.ank, m.orteil, 8, C.chaus[i]);
-      seg(m.S, m.coude, 10.5, C.maillot[i]);
-      seg(m.coude, m.main, 8, C.peau[i]);
-      prims.push({ b: m.main, r: 4.6, c: C.peau[i], dz: biais });
+      seg(m.H, m.genou, 12, C.corps[i]);
+      seg(m.genou, m.ank, 9.5, C.corps[i]);
+      seg(m.ank, m.orteil, 7.5, C.corps[i]);
+      seg(m.S, m.coude, 9.5, C.corps[i]);
+      seg(m.coude, m.main, 8, C.corps[i]);
+      prims.push({ b: m.main, r: 4.6, c: C.corps[i], dz: biais });
+      prims.push({ b: m.genou, r: 5.4, c: C.art[i], dz: biais + 0.3 });
+      prims.push({ b: m.coude, r: 4.6, c: C.art[i], dz: biais + 0.3 });
     });
     biais = 0;
     const P1 = sq.pres, P2 = sq.loin;
-    prims.push({ q: [P2.H, P1.H, P1.S, P2.S], c: C.maillot[0], corps: true, w: 10 });
-    prims.push({ q: [P2.H, P1.H, add(P1.H, mul(sub(P1.S, P1.H), 0.18)), add(P2.H, mul(sub(P2.S, P2.H), 0.18))], c: C.short[0], corps: true, w: 10, dz: 0.2 });
-    seg(sq.cou, add(sq.cou, mul(sub(sq.tete, sq.cou), 0.5)), 7, C.peau[0]);
+    prims.push({ q: [P2.H, P1.H, P1.S, P2.S], c: C.corps[0], corps: true, w: 10 });
+    prims.push({ q: [P2.H, P1.H, add(P1.H, mul(sub(P1.S, P1.H), 0.16)), add(P2.H, mul(sub(P2.S, P2.H), 0.16))], c: C.art[0], corps: true, w: 9, dz: 0.2 });
+    seg(sq.cou, add(sq.cou, mul(sub(sq.tete, sq.cou), 0.5)), 7, C.corps[0]);
     prims.push({ tete: true });
     if (A.charge) A.charge(sq, prims);
 
@@ -386,16 +389,8 @@
     svg.querySelector("[data-corps]").innerHTML = h;
   }
   function teteSVG(sq, pr, n) {
-    const c = pr(sq.tete), f = sq.f;
-    const haut = nrm(sub(sq.tete, sq.cou));                      // axe du buste
-    const visage = [-haut[1] * f, haut[0] * f, 0];               // devant le visage
-    const cheveux = pr(add(sq.tete, add(mul(visage, -4.5), mul(haut, 4.5))));
-    let h = `<circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="13.8" fill="rgba(14,34,56,.3)"/><circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="12.5" fill="url(#g-peau${n})"/>`;
-    h += `<circle cx="${fx(cheveux[0])}" cy="${fx(cheveux[1])}" r="9.6" fill="${C.chev}"/>`;
-    [1, -1].forEach((s) => {
-      const p = pr(add(add(sq.tete, mul(visage, 10.5)), add([0, 0, s * 4.5], mul(haut, 1.5))));
-      if (p[2] > c[2] + 1) h += `<circle cx="${fx(p[0])}" cy="${fx(p[1])}" r="1.7" fill="${C.chaus[0]}"/>`;
-    });
+    const c = pr(sq.tete);
+    let h = `<circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="13.3" fill="rgba(14,34,56,.3)"/><circle cx="${fx(c[0])}" cy="${fx(c[1])}" r="12" fill="url(#g-peau${n})"/>`;
     return h;
   }
 
@@ -412,7 +407,7 @@
     const g = geste(id); if (!g) return "";
     const n = ++nId, vue = ANIM[g].vue ?? 32, mo = MOCAP[id];
     return `<svg class="geste" data-geste="${g}"${mo ? ` data-mocap="${mo}"` : ""} data-vue="${vue}" data-n="${n}" viewBox="0 0 220 210" width="${taille}" height="${Math.round((taille * 210) / 220)}" role="img" aria-label="Animation 3D du mouvement, glisser pour tourner" style="touch-action:pan-y">
-      <defs><radialGradient id="g-peau${n}" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#FAD4B4"/><stop offset="1" stop-color="#E3A982"/></radialGradient>
+      <defs><radialGradient id="g-peau${n}" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#EEF1F5"/><stop offset="1" stop-color="#BCC5D1"/></radialGradient>
       <radialGradient id="g-ombre${n}"><stop offset="0" stop-color="rgba(14,34,56,.3)"/><stop offset="1" stop-color="rgba(14,34,56,0)"/></radialGradient></defs>
       <polygon data-sol points="${solPts(camera(vue))}" fill="rgba(14,59,102,.07)" stroke="rgba(14,59,102,.14)"/>
       <ellipse data-ombre cx="110" cy="${SOL + 2}" rx="34" ry="8" fill="url(#g-ombre${n})"/>
