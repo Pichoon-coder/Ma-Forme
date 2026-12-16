@@ -451,7 +451,7 @@
     legumineuses: "legumineuse legume sec", gluten: "gluten", soja: "soja", arachides: "arachide cacahuete", sesame: "sesame", fromage_fort: "fromage fort" };
   const MOTS_INGREDIENT = { muesli: "flocon avoine cereale", petales_mais: "cereale corn flake", galette_riz: "riz", vermicelles_riz: "riz",
     pesto: "basilic parmesan fromage ail pignon", houmous: "pois chiche sesame", compote: "pomme", gnocchi: "pomme de terre", pdt: "patate",
-    beurre_cacahuete: "arachide", tortilla: "ble", lait_coco: "coco noix de coco", yaourt: "laitage", yaourt_grec: "laitage", fromage_blanc: "laitage",
+    beurre_cacahuete: "arachide", tortilla: "ble", lait_coco: "coco noix de coco", yaourt: "laitage", yaourt_grec: "laitage", fromage_blanc: "laitage", skyr: "laitage",
     petit_suisse: "laitage", camembert: "fromage", emmental: "fromage", mozzarella: "fromage", feta: "fromage", chevre: "fromage", parmesan: "fromage",
     raclette: "fromage", ricotta: "fromage", fromage_tartiner: "fromage", creme_legere: "creme laitage", jambon: "charcuterie porc", lardons: "charcuterie porc",
     saucisse: "saucisse charcuterie porc", poulet_cuisse: "poulet", blanc_dinde: "charcuterie" };
@@ -497,10 +497,10 @@
   // ---------------- Fruit et laitage en fin de repas ----------------
   // [quantité en g, libellé d'une portion]
   const FRUITS = { pomme: [150, "1 pomme"], banane: [120, "1 banane"], orange: [150, "1 orange"], kiwi: [150, "2 kiwis"], poire: [170, "1 poire"], clementine: [120, "2 clémentines"] };
-  const LAITAGES = { yaourt: [125, "1 yaourt nature"], fromage_blanc: [100, "1 fromage blanc (100 g)"], petit_suisse: [120, "2 petits-suisses"], yaourt_grec: [125, "1 yaourt à la grecque"], camembert: [30, "1 part de camembert (30 g)"] };
+  const LAITAGES = { yaourt: [125, "1 yaourt nature"], fromage_blanc: [100, "1 fromage blanc (100 g)"], petit_suisse: [120, "2 petits-suisses"], yaourt_grec: [125, "1 yaourt à la grecque"], skyr: [150, "1 skyr nature"], camembert: [30, "1 part de camembert (30 g)"] };
   // la recette en contient déjà : on n'en rajoute pas
   const DEJA_FRUIT = new Set([...Object.keys(FRUITS), "fruits_rouges", "compote"]);
-  const DEJA_LAIT = new Set(["yaourt", "fromage_blanc", "petit_suisse", "yaourt_grec", "lait"]);
+  const DEJA_LAIT = new Set(["yaourt", "skyr", "fromage_blanc", "petit_suisse", "yaourt_grec", "lait"]);
   const sigDesserts = (pr) => JSON.stringify(desserts(pr)) + (pr.degouts || []).join() + (pr.degouts_autres || "") + (pr.allergies || []).join() + pr.regime;
   // un fruit ou un laitage possible pour ces préférences ?
   function permis(id, pr) {
@@ -768,7 +768,7 @@
         s -= Math.max(0, pp.manque - part) * (ctx.economie || 3);
       }
       const n = ctx.utilise[r.id] || 0;
-      s -= n * (famille === "dejeuner" ? 25 : 3);
+      s -= n * (famille === "dejeuner" ? 25 : 7);
       if (s > score) { score = s; meilleur = r; }
     }
     return meilleur;
