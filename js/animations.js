@@ -401,11 +401,17 @@
 
   // ---------------- Composant ----------------
   const geste = (id) => GESTE_DE[id] || (ANIM[id] ? id : null);
+  // Exercices qui ont une vraie capture de mouvement (Mixamo) → nom du mouvement dans le fichier 3D.
+  // Les autres gardent le bonhomme dessiné (aussi affiché en attendant le chargement, ou hors connexion).
+  const MOCAP = {
+    squat: "squat", goblet_squat: "squat", kb_swing: "swing", curl_halteres: "curl", cardio_maison: "jumping",
+    marche_place: "marche", marche_ext: "marche", tapis_marche: "marche", jogging: "jogging", natation: "natation", pas_chasses: "lateral",
+  };
   let nId = 0;
   function figure(id, taille = 160) {
     const g = geste(id); if (!g) return "";
-    const n = ++nId, vue = ANIM[g].vue ?? 32;
-    return `<svg class="geste" data-geste="${g}" data-vue="${vue}" data-n="${n}" viewBox="0 0 220 210" width="${taille}" height="${Math.round((taille * 210) / 220)}" role="img" aria-label="Animation 3D du mouvement, glisser pour tourner" style="touch-action:pan-y">
+    const n = ++nId, vue = ANIM[g].vue ?? 32, mo = MOCAP[id];
+    return `<svg class="geste" data-geste="${g}"${mo ? ` data-mocap="${mo}"` : ""} data-vue="${vue}" data-n="${n}" viewBox="0 0 220 210" width="${taille}" height="${Math.round((taille * 210) / 220)}" role="img" aria-label="Animation 3D du mouvement, glisser pour tourner" style="touch-action:pan-y">
       <defs><radialGradient id="g-peau${n}" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#FAD4B4"/><stop offset="1" stop-color="#E3A982"/></radialGradient>
       <radialGradient id="g-ombre${n}"><stop offset="0" stop-color="rgba(14,34,56,.3)"/><stop offset="1" stop-color="rgba(14,34,56,0)"/></radialGradient></defs>
       <polygon data-sol points="${solPts(camera(vue))}" fill="rgba(14,59,102,.07)" stroke="rgba(14,59,102,.14)"/>
@@ -422,10 +428,44 @@
     if (svg.dataset.vueSol !== String(yaw)) { svg.querySelector("[data-sol]").setAttribute("points", solPts(camera(yaw))); svg.dataset.vueSol = String(yaw); }
     dessiner(svg, A, pose(A, u), yaw);
   }
+  // ---------- capture de mouvement (chargée à la demande) ----------
+  const ICI = document.currentScript?.src || location.href;
+  let mocap = null, mocapEtat = "";   // "" → pas encore tenté, "charge", "ok", "non"
+  function chargerMocap() {
+    if (mocapEtat) return;
+    const DB = window.DB;
+    if (!DB?.gestes3d || typeof WebGLRenderingContext === "undefined") { mocapEtat = "non"; return; }
+    mocapEtat = "charge";
+    import(new URL("mocap.js", ICI).href)
+      .then((m) => m.charger(() => DB.gestes3d()))
+      .then((r) => { mocap = r; mocapEtat = r ? "ok" : "non"; })
+      .catch((e) => { console.warn("Gestes 3D indisponibles :", e); mocapEtat = "non"; });
+  }
+  // remplace le bonhomme dessiné par le mannequin 3D (le dessin reste caché derrière, en secours)
+  function toileDe(svg) {
+    let t = svg.nextElementSibling;
+    if (t?.dataset?.toileMocap) return t;
+    t = document.createElement("canvas");
+    t.className = "geste geste-3d";
+    t.dataset.toileMocap = svg.dataset.mocap;
+    t.dataset.vue = "30";
+    t.width = Number(svg.getAttribute("width")); t.height = Number(svg.getAttribute("height"));
+    t.style.setProperty("--l", svg.getAttribute("width") + "px");
+    t.setAttribute("role", "img"); t.setAttribute("aria-label", "Animation 3D du mouvement, glisser pour tourner");
+    svg.after(t); svg.style.display = "none";
+    return t;
+  }
   function boucle(ms) {
     const svgs = document.querySelectorAll("svg[data-geste]");
     if (!svgs.length) { tourne = false; return; }
     const h = innerHeight;
+    if (mocapEtat === "" && document.querySelector("svg[data-mocap]")) chargerMocap();
+    if (mocap) document.querySelectorAll("svg[data-mocap]").forEach((svg) => {
+      if (!mocap.clips.includes(svg.dataset.mocap)) return;
+      const t = toileDe(svg), b = t.getBoundingClientRect();
+      if (b.bottom < 0 || b.top > h || !b.width) return;
+      try { mocap.dessiner(t, svg.dataset.mocap, calme.matches ? 800 : ms); } catch (e) { console.warn(e); mocap = null; mocapEtat = "non"; document.querySelectorAll("canvas[data-toile-mocap]").forEach((c) => { c.previousElementSibling.style.display = ""; c.remove(); }); }
+    });
     svgs.forEach((svg) => {
       if (svg.dataset.pose && !calme.matches) { const b = svg.getBoundingClientRect(); if (b.bottom < 0 || b.top > h || !b.width) return; }
       const per = ANIM[svg.dataset.geste].per; poser(svg, calme.matches ? 0.5 : (ms % per) / per); svg.dataset.pose = "1";
@@ -439,21 +479,21 @@
   if (document.addEventListener) {
     let drag = null;
     document.addEventListener("pointerdown", (e) => {
-      const svg = e.target.closest?.("svg[data-geste]"); if (!svg) return;
-      drag = { svg, x: e.clientX, v: Number(svg.dataset.vue), bouge: false };
+      const svg = e.target.closest?.("svg[data-geste], canvas[data-toile-mocap]"); if (!svg) return;
+      drag = { svg, x: e.clientX, v: Number(svg.dataset.vue), bouge: false, libre: svg.tagName === "CANVAS" };
     });
     document.addEventListener("pointermove", (e) => {
       if (!drag) return;
       const dx = e.clientX - drag.x;
       if (Math.abs(dx) > 6) drag.bouge = true;
-      if (drag.bouge) drag.svg.dataset.vue = String(Math.round(Math.max(-90, Math.min(90, drag.v + dx * 0.7))));
+      if (drag.bouge) drag.svg.dataset.vue = String(Math.round(drag.libre ? drag.v + dx * 0.8 : Math.max(-90, Math.min(90, drag.v + dx * 0.7))));
     });
     const fin = () => { if (drag?.bouge) { const s = drag.svg; s.dataset.glisse = "1"; setTimeout(() => delete s.dataset.glisse, 60); } drag = null; };
     document.addEventListener("pointerup", fin);
     document.addEventListener("pointercancel", fin);
     // un glissement ne compte pas comme un toucher (agrandir la vignette)
-    document.addEventListener("click", (e) => { const svg = e.target.closest?.("svg[data-geste]"); if (svg?.dataset.glisse) { e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener("click", (e) => { const svg = e.target.closest?.("svg[data-geste], canvas[data-toile-mocap]"); if (svg?.dataset.glisse) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
-  window.Gestes = { figure, existe: (id) => !!geste(id), animer, poser, ANIM, GESTE_DE };
+  window.Gestes = { figure, existe: (id) => !!geste(id), animer, poser, ANIM, GESTE_DE, MOCAP };
 })();

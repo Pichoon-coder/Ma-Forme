@@ -133,9 +133,12 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .exo { flex-wrap: wrap; }
 .exo > div { min-width: 0; }
 .geste-mini { flex: none; padding: 2px; border: 1px solid var(--bord); border-radius: 12px; background: var(--fond); cursor: zoom-in; align-self: flex-start; }
-.geste-mini svg { display: block; }
+canvas.geste-3d { display: block; width: var(--l, 160px); height: auto; aspect-ratio: 220 / 210; touch-action: pan-y; }
+.geste-mini svg, .geste-mini canvas { display: block; }
 .exo.zoom .geste-mini { order: 10; flex-basis: 100%; cursor: zoom-out; }
-.exo.zoom .geste-mini svg { width: 100%; max-width: 260px; height: auto; margin: 0 auto; }
+.exo.zoom .geste-mini svg, .exo.zoom .geste-mini canvas { width: 100%; max-width: 260px; height: auto; margin: 0 auto; }
+.geste-mini canvas { width: 92px; height: auto; aspect-ratio: 220 / 210; }
+.exo.zoom .geste-mini canvas { width: 100%; }
 .exo.coche .nom { text-decoration: line-through; opacity: .6; }
 
 .ressenti { display: flex; gap: 6px; }
@@ -189,7 +192,7 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .ch-anneau.avec-geste .ch-temps-haut { display: block; }
 .ch-anneau.avec-geste .ch-temps { display: none; }
 .ch-anneau .ch-geste { position: absolute; inset: 14%; display: flex; align-items: center; justify-content: center; }
-.ch-anneau .ch-geste svg { width: 100%; height: auto; }
+.ch-anneau .ch-geste svg, .ch-anneau .ch-geste canvas { width: 100%; height: auto; aspect-ratio: 220 / 210; }
 .ch-cercle > svg { width: 100%; transform: rotate(-90deg); display: block; }
 .ch-fond { fill: none; stroke: var(--bord); stroke-width: 16; }
 .ch-progres { fill: none; stroke: var(--ph); stroke-width: 16; stroke-linecap: round; transition: stroke .3s; }
@@ -198,7 +201,7 @@ th { color: var(--doux); font-weight: 600; font-size: .78rem; }
 .voir-geste { margin-top: 6px; }
 .voir-geste summary { cursor: pointer; color: var(--principal-texte); font-weight: 600; font-size: .85rem; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
 .voir-geste summary::-webkit-details-marker { display: none; }
-.voir-geste svg.geste { display: block; margin: 6px auto 0; max-width: 100%; height: auto; }
+.voir-geste .geste { display: block; margin: 6px auto 0; max-width: 100%; height: auto; }
 .ch-geste:empty { display: none; }
 .ch-consigne { color: var(--doux); font-size: .88rem; margin: 6px 4px; }
 .ch-suivant { background: var(--carte); border: 1px solid var(--bord); border-radius: 12px; padding: 10px; font-size: .95rem; }
