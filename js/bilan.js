@@ -104,6 +104,29 @@
       <div class="legende"><span><i style="background:var(--principal)"></i>mangé</span><span><i style="background:var(--lilas);opacity:.55"></i>dépense du quotidien</span><span><i style="background:var(--accent)"></i>sport</span></div>`;
   }
 
+  // Compare ce que disent les calories et ce que dit la balance, sans jamais
+  // dire « concordent » quand les deux vont dans des sens opposés ou sur trop peu de jours.
+  function phraseVerdict(kgT, delta, jours, nb) {
+    const sens = (v) => (Math.abs(v) < 0.05 ? 0 : v < 0 ? -1 : 1);
+    const st = sens(kgT), sb = sens(delta);
+    const j = `${jours} jour${jours > 1 ? "s" : ""} noté${jours > 1 ? "s" : ""}`;
+    const theo = st === 0 ? `D'après tes calories, ton poids aurait dû rester stable sur ${j}`
+      : `D'après tes calories, tu aurais dû ${st < 0 ? "perdre" : "prendre"} environ <b>${nb(Math.abs(kgT))} kg</b> sur ${j}`;
+    const bal = sb === 0 ? "La balance n'a pas bougé." : `La balance indique <b>${sb < 0 ? "−" : "+"}${nb(Math.abs(delta))} kg</b>.`;
+    let suite;
+    if (jours < 5)
+      suite = `Sur seulement ${jours} jour${jours > 1 ? "s" : ""}, c'est trop tôt pour comparer : l'eau et la digestion font bouger la balance d'environ 1 kg d'un jour à l'autre. Regarde plutôt la tendance sur 1 à 2 semaines.`;
+    else if (st === sb && Math.abs(delta - kgT) < 0.5)
+      suite = "La balance confirme tes calories.";
+    else if (st === sb || st === 0 || sb === 0)
+      suite = "L'écart est normal sur une semaine : l'eau, le sel et la digestion font varier le poids d'environ 1 kg. Regarde la tendance sur 2 à 3 semaines.";
+    else if (st < 0)
+      suite = "La balance va dans l'autre sens, mais c'est normal sur une semaine : l'eau, le sel et la digestion font varier le poids d'environ 1 kg et masquent la perte. Si ça dure 2 à 3 semaines, vérifie que tous tes repas sont bien notés.";
+    else
+      suite = "La balance va dans l'autre sens : tant mieux, mais sur une semaine l'eau, le sel et la digestion font varier le poids d'environ 1 kg. Regarde la tendance sur 2 à 3 semaines.";
+    return `${theo}. ${bal} ${suite}`;
+  }
+
   // ---------------- Écran ----------------
   async function afficher() {
     const { ecran, esc, nb, dateFr, ajouterJours, aujourdhui, lundiDe, etat } = A();
@@ -131,11 +154,8 @@
 
     // Phrase de synthèse : ce que disent les calories vs ce que dit la balance
     let verdict = "";
-    if (e.jours && po.delta != null) {
-      const ecart = po.delta - e.kgTheorique;
-      verdict = `D'après tes calories, tu aurais dû ${e.kgTheorique <= 0 ? "perdre" : "prendre"} environ <b>${nb(Math.abs(e.kgTheorique))} kg</b> sur ${e.jours} jour${e.jours > 1 ? "s" : ""} noté${e.jours > 1 ? "s" : ""}. La balance indique <b>${po.delta <= 0 ? "−" : "+"}${nb(Math.abs(po.delta))} kg</b>.
-        ${Math.abs(ecart) < 0.5 ? "Les deux concordent." : "L'écart est normal sur une semaine (eau, sel, transit) ; regarde surtout la tendance sur plusieurs semaines."}`;
-    } else if (e.jours) verdict = `D'après tes calories, ${e.kgTheorique <= 0 ? "perte" : "prise"} théorique d'environ <b>${nb(Math.abs(e.kgTheorique))} kg</b> sur ${e.jours} jour${e.jours > 1 ? "s" : ""} noté${e.jours > 1 ? "s" : ""}. Pèse-toi pour comparer avec la balance.`;
+    if (e.jours && po.delta != null) verdict = phraseVerdict(e.kgTheorique, po.delta, e.jours, nb);
+    else if (e.jours) verdict = `D'après tes calories, ${e.kgTheorique <= 0 ? "perte" : "prise"} théorique d'environ <b>${nb(Math.abs(e.kgTheorique))} kg</b> sur ${e.jours} jour${e.jours > 1 ? "s" : ""} noté${e.jours > 1 ? "s" : ""}. Pèse-toi pour comparer avec la balance.`;
     else verdict = b.sansRepas ? "Suivi des repas non activé : le bilan des calories n'est pas disponible." : "Aucune journée complète avec des repas notés : note tes repas pour obtenir le bilan des calories.";
 
     zone.innerHTML = `
