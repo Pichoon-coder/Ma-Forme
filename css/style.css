@@ -463,3 +463,8 @@ details.carte summary { cursor: pointer; }
 .puce-x { border: none; background: rgba(255,255,255,.22); color: inherit; width: 22px; height: 22px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
 .puce-libre input:not(:checked) + span .puce-x { background: var(--bord); }
 .puce-qte { font-weight: 400; opacity: .85; }
+/* mouvements d'un circuit, sous l'exercice */
+.circuit { padding: 4px 0 10px; }
+.circuit-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 6px; }
+.circuit-mvt { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 12.5px; line-height: 1.25; padding: 4px; border: 1px solid var(--bord); border-radius: 12px; background: var(--fond); }
+.circuit-mvt svg, .circuit-mvt canvas { display: block; width: 72px; height: auto; }

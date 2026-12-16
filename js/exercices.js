@@ -159,8 +159,8 @@ window.EXERCICES = [
     consigne: "Activité en décharge : excellente pour les articulations." },
   { id: "cardio_maison", nom: "Circuit cardio doux sans matériel", groupe: "cardio", lieux: ["maison"], materiel: [], impact: "faible", niveau: [0,4], eviter: [], mesure: "temps",
     consigne: "Enchaîner 1 min marche sur place genoux hauts / 1 min pas chassés / 1 min boxe dans le vide.",
-    // sequence : le chrono enchaîne ces mouvements [nom, secondes] en boucle, avec bip à chaque changement
-    sequence: [["Marche sur place genoux hauts", 60], ["Pas chassés", 60], ["Boxe dans le vide", 60], ["Montées de genoux alternées", 60], ["Marche sur place + bras en l'air", 60]] },
+    // sequence : le chrono enchaîne ces mouvements [nom, secondes, animation] en boucle, avec bip à chaque changement
+    sequence: [["Marche sur place genoux hauts", 60, "genoux_hauts"], ["Pas chassés", 60, "pas_chasses"], ["Boxe dans le vide", 60, "boxe"], ["Montées de genoux alternées", 60, "genoux_hauts"], ["Marche sur place + bras en l'air", 60, "marche_bras"]] },
   { id: "jogging", nom: "Footing léger", groupe: "cardio", lieux: ["maison","salle"], materiel: ["exterieur"], impact: "fort", niveau: [3,4], eviter: ["genoux","dos"], mesure: "temps",
     consigne: "Alterner course lente et marche." },
 

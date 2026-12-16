@@ -4,6 +4,13 @@
 
 (function () {
   const C = window.APP_CONFIG, P = window.Programme, DB = window.DB;
+  // mouvements d'un circuit (ex. cardio doux) : chacun avec sa petite animation
+  function circuitHTML(id) {
+    const ex = (window.EXERCICES || []).find((x) => x.id === id);
+    if (!ex?.sequence) return "";
+    return `<div class="circuit"><div class="doux">Les mouvements du circuit, 1 min chacun :</div><div class="circuit-liste">${ex.sequence.map(([nom, , g]) => `
+      <div class="circuit-mvt">${g && window.Gestes?.existe(g) ? window.Gestes.figure(g, 72) : ""}<span>${esc(nom)}</span></div>`).join("")}</div></div>`;
+  }
   const ecran = document.getElementById("ecran");
   const etat = { user: null, profil: null, pesees: [], seances: [], dateSport: null, lieuSport: null, graphes: [] };
 
@@ -896,7 +903,7 @@
               <div style="flex:1"><div class="nom">${esc(it.nom)}</div><div class="detail">${esc(it.detail)}</div><div class="consigne">${esc(it.consigne)}</div></div>
               ${window.Gestes?.existe(it.id) ? `<button type="button" class="geste-mini" data-zoom-geste aria-label="Agrandir l'animation de ${esc(it.nom)}">${window.Gestes.figure(it.id, 92)}</button>` : ""}
               ${modifiable && it.id ? `<button class="echanger" type="button" data-swap="${it.id}" data-origine="${it.origine || it.id}" aria-label="Remplacer cet exercice">${I("arrows-shuffle", 18)}</button>` : ""}
-            </div>`; }).join("")}
+            </div>${circuitHTML(it.id)}`; }).join("")}
           ${b.note ? `<p class="doux" style="margin-bottom:0">${I("bulb", 16)} ${esc(b.note)}</p>` : ""}
         </div>`).join("")}
 

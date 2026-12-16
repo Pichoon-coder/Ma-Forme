@@ -102,6 +102,27 @@
         [0.5, { hip: [97, 106], t: -88, ank: [97, 176], ank2: [126, 146], hr: [20, 42], hr2: [-10, 46] }],
         [0.75, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 49], hr2: [5, 49] }],
         [1, { hip: [97, 106], t: -88, ank: [126, 146], ank2: [96, 176], hr: [-10, 46], hr2: [20, 42] }]] },
+    // circuit cardio doux : genoux hauts, boxe dans le vide, marche bras en l'air
+    genoux_hauts: { per: 1300, rond: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [],
+      k: [[0, { hip: [97, 104], t: -88, ank: [112, 136], ank2: [96, 176], hr: [-14, 44], hr2: [26, 30] }],
+        [0.25, { hip: [97, 108], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 48], hr2: [5, 48] }],
+        [0.5, { hip: [97, 104], t: -88, ank: [96, 176], ank2: [112, 136], hr: [26, 30], hr2: [-14, 44] }],
+        [0.75, { hip: [97, 108], t: -89, ank: [98, 176], ank2: [97, 176], hr: [5, 48], hr2: [5, 48] }],
+        [1, { hip: [97, 104], t: -88, ank: [112, 136], ank2: [96, 176], hr: [-14, 44], hr2: [26, 30] }]] },
+    boxe: { per: 1400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 40,
+      k: [[0, { hip: [97, 110], t: -86, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [16, 16, -6] }],
+        [0.18, { hip: [98, 110], t: -85, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [46, 6, -4], hr2: [16, 16, -6] }],
+        [0.36, { hip: [97, 110], t: -86, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [16, 16, -6] }],
+        [0.5, { hip: [97, 110], t: -86, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [16, 16, -6] }],
+        [0.68, { hip: [98, 110], t: -85, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [46, 6, 4] }],
+        [0.86, { hip: [97, 110], t: -86, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [16, 16, -6] }],
+        [1, { hip: [97, 110], t: -86, ank: [108, 176, 10], ank2: [86, 176, -10], hr: [16, 16, 6], hr2: [16, 16, -6] }]] },
+    marche_bras: { per: 1700, rond: true, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: [], vue: 45,
+      k: [[0, { hip: [97, 106], t: -88, ank: [120, 150], ank2: [96, 176], hr: [2, -44, 8], hr2: [2, -44, -8] }],
+        [0.25, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [2, -46, 8], hr2: [2, -46, -8] }],
+        [0.5, { hip: [97, 106], t: -88, ank: [97, 176], ank2: [120, 150], hr: [2, -44, 8], hr2: [2, -44, -8] }],
+        [0.75, { hip: [97, 109], t: -89, ank: [98, 176], ank2: [97, 176], hr: [2, -46, 8], hr2: [2, -46, -8] }],
+        [1, { hip: [97, 106], t: -88, ank: [120, 150], ank2: [96, 176], hr: [2, -44, 8], hr2: [2, -44, -8] }]] },
     step: { per: 3400, fa: 0, f: 1, kb: -1, eb: 1, pied: 0, deco: marche(112, 174, 156),
       k: [[0, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }], [0.1, { hip: [96, 110], t: -86, ank: [132, 152], ank2: [94, 176], hr: [8, 48] }],
         [0.42, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }], [0.58, { hip: [130, 88], t: -88, ank: [134, 152], ank2: [146, 152], hr: [6, 48] }],
@@ -262,7 +283,7 @@
     assis_debout: "chaise", squat_chaise: "chaise", squat: "squat", goblet_squat: "goblet",
     chaise_murale: "chaise_murale", pompes_mur: "mur", gainage_mur: "mur",
     pompes_inclinees: "inclinee", planche: "planche", pont_fessier: "pont",
-    marche_place: "marche", cardio_maison: "marche", montee_step: "step", fente_arriere_appui: "fente",
+    marche_place: "marche", cardio_maison: "genoux_hauts", montee_step: "step", fente_arriere_appui: "fente",
     etir_mollets: "mollets", etir_cuisses: "cuisse", etir_ischios_assis: "ischios", cercles_bras: "bras",
     rotations_bassin: "bassin", respiration: "respiration",
     pas_chasses: "lateral", abduction_elastique: "lateral_bande", abduction_debout: "abduction",
@@ -399,7 +420,7 @@
   // Exercices qui ont une vraie capture de mouvement (Mixamo) → nom du mouvement dans le fichier 3D.
   // Les autres gardent le bonhomme dessiné (aussi affiché en attendant le chargement, ou hors connexion).
   const MOCAP = {
-    squat: "squat", goblet_squat: "squat", kb_swing: "swing", curl_halteres: "curl", cardio_maison: "jumping",
+    squat: "squat", goblet_squat: "squat", kb_swing: "swing", curl_halteres: "curl",
     marche_place: "marche", marche_ext: "marche", tapis_marche: "marche", jogging: "jogging", natation: "natation", pas_chasses: "lateral",
   };
   let nId = 0;
