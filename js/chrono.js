@@ -143,9 +143,9 @@
           let reste = total, k = 0;
           const n = Math.ceil(total / 60);
           while (reste > 0) {
-            const [nom, sec] = ex.sequence[k % ex.sequence.length];
+            const [nom, sec, geste] = ex.sequence[k % ex.sequence.length];
             const d = Math.min(sec, reste); reste -= d;
-            ajout({ phase: "travail", nom, detail: ex.nom, consigne: "Essoufflement 5-6/10 : on peut parler, pas chanter.", duree: d, bloc: titreCourt, info: `Mouvement ${k + 1}/${n}` });
+            ajout({ phase: "travail", id: geste, nom, detail: ex.nom, consigne: "Essoufflement 5-6/10 : on peut parler, pas chanter.", duree: d, bloc: titreCourt, info: `Mouvement ${k + 1}/${n}` });
             k++;
           }
         } else if (b.fractionne) {
@@ -153,14 +153,14 @@
           const nbCycles = Math.ceil(total / (R.fractionneTravail + R.fractionneRecup));
           while (reste > 0) {
             const a = Math.min(R.fractionneTravail, reste); reste -= a;
-            ajout({ phase: "travail", nom: it.nom + " — plus vite", detail: "Essoufflement 7/10", consigne: it.consigne, duree: a, bloc: titreCourt, info: `Cycle ${n}/${nbCycles}` });
+            ajout({ phase: "travail", id: it.id, nom: it.nom + " — plus vite", detail: "Essoufflement 7/10", consigne: it.consigne, duree: a, bloc: titreCourt, info: `Cycle ${n}/${nbCycles}` });
             if (reste <= 0) break;
             const c = Math.min(R.fractionneRecup, reste); reste -= c;
-            ajout({ phase: "repos", nom: it.nom + " — allure calme", detail: "Essoufflement 5/10", duree: c, bloc: titreCourt, info: `Cycle ${n}/${nbCycles}`, actif: true });
+            ajout({ phase: "repos", id: it.id, nom: it.nom + " — allure calme", detail: "Essoufflement 5/10", duree: c, bloc: titreCourt, info: `Cycle ${n}/${nbCycles}`, actif: true });
             n++;
           }
         } else {
-          ajout({ phase: "travail", nom: it.nom, detail: it.detail, consigne: it.consigne, duree: total, bloc: titreCourt, info: "Intensité modérée", long: true });
+          ajout({ phase: "travail", id: it.id, nom: it.nom, detail: it.detail, consigne: it.consigne, duree: total, bloc: titreCourt, info: "Intensité modérée", long: true });
         }
       } else {
         b.items.forEach((it, ie) => ajout({ phase: "travail", id: it.id, nom: it.nom, detail: it.detail, consigne: it.consigne, duree: it.duree || (t === "echauffement" ? 100 : 30), bloc: titreCourt, info: `${ie + 1}/${b.items.length}` }));
