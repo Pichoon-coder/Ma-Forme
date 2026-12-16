@@ -110,12 +110,12 @@
   // appartient à un onglet ; certains onglets ont des sous-onglets en haut.
   const ONGLET_DE = (page) =>
     page === "accueil" ? "accueil"
-    : ["repas", "courses", "placard"].includes(page) || page.startsWith("menus") ? "manger"
+    : ["repas", "analyse", "courses", "placard"].includes(page) || page.startsWith("menus") ? "manger"
     : ["sport", "guidee", "chrono", "activite"].includes(page) ? "bouger"
     : ["poids", "bilan", "regularite"].includes(page) ? "progres"
     : page.startsWith("profil") ? "profil" : "accueil";
   const SOUS_ONGLETS = {
-    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal"], ["courses", "Courses"], ["placard", "Placard"]],
+    manger: [["menus-semaine", "Semaine", (pg) => pg.startsWith("menus")], ["repas", "Journal", (pg) => pg === "repas" || pg === "analyse"], ["courses", "Courses"], ["placard", "Placard"]],
     bouger: [["sport", "Séance", (pg) => pg === "sport" || pg === "guidee" || pg === "chrono"], ["activite", "Activité"]],
     progres: [["poids", "Poids"], ["bilan", "Bilan"], ["regularite", "Régularité"]],
   };
@@ -133,7 +133,7 @@
   const modulesChoisis = (p = etat.profil) => Array.isArray(p?.modules) && p.modules.length ? p.modules : MODULES.map((m) => m.id);
   const mod = (id, p) => modulesChoisis(p).includes(id);
   // sous-onglet visible selon les objectifs
-  const SOUS_MODULE = { "menus-semaine": () => mod("repas"), repas: () => mod("cal"), courses: () => mod("repas"), placard: () => mod("repas"), sport: () => mod("sport"), activite: () => mod("sport"), poids: () => mod("poids"), bilan: () => true, regularite: () => mod("cal") || mod("sport") };
+  const SOUS_MODULE = { "menus-semaine": () => mod("repas"), repas: () => mod("cal"), analyse: () => mod("cal"), courses: () => mod("repas"), placard: () => mod("repas"), sport: () => mod("sport"), activite: () => mod("sport"), poids: () => mod("poids"), bilan: () => true, regularite: () => mod("cal") || mod("sport") };
   const sousOnglets = (onglet) => (SOUS_ONGLETS[onglet] || []).filter(([pg]) => (SOUS_MODULE[pg] || (() => true))());
   function majBarre() {
     const vis = {
@@ -201,7 +201,7 @@
     const cible = Defil.page === page ? window.scrollY : memo && Date.now() - memo.t < OUBLI_ONGLET ? memo.y : 0;
     Defil.verrou = true;
     Defil.page = page;
-    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, activite: ecranActivite, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), courses: () => window.EcranCourses.afficher(), placard: () => window.EcranCourses.placard(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
+    ({ accueil: ecranAccueil, poids: ecranPoids, regularite: ecranRegularite, sport: ecranSport, chrono: ecranChrono, activite: ecranActivite, guidee: ecranGuidee, repas: () => window.EcranRepas.afficher(), analyse: () => window.Analyse.ecranSemaine(), courses: () => window.EcranCourses.afficher(), placard: () => window.EcranCourses.placard(), menus: () => window.EcranMenus.afficher(), "menus-questionnaire": () => window.EcranMenus.questionnaire(false), "menus-semaine": () => window.EcranMenus.ecranSemaine(), bilan: () => window.EcranBilan.afficher(), profil: () => ecranProfil(false) }[page] || (page.startsWith("profil-") ? () => ecranProfil(false, page.slice(7)) : ecranAccueil))();
     CH.majBarre(CH.actif);
     restaurerDefil(cible);
   }
