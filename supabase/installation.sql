@@ -319,6 +319,9 @@ alter table public.aliments_favoris add column if not exists unite text;
 -- Pas ajoutés à la main dans l'appli (s'ajoutent à ceux de la montre, jamais écrasés par ses envois)
 alter table public.sante_jour add column if not exists pas_ajoutes integer default 0;
 
+-- Eau bue dans la journée (ml), notée avec le bouton « + un verre » (jamais écrite par la montre)
+alter table public.sante_jour add column if not exists eau_ml integer;
+
 -- #####################################################################
 --  Garmin Connect (fonction « garmin ») : import des activités et des
 --  totaux du jour, bouton « Synchroniser maintenant » + chaque soir 23 h 59

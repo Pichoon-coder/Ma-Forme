@@ -409,6 +409,7 @@
           ${dPoids == null ? `<div class="doux" style="margin-top:10px">objectif ${nb(s.objectif)} kg</div>` : `<div class="${dPoids <= 0 ? "vert-gras" : "orange-gras"}">${dPoids <= 0 ? "▼" : "▲"} ${nb(Math.abs(dPoids))} kg</div>`}
           <div class="doux" style="margin-top:2px">${peseeAujourdhui ? "pesée aujourd'hui" : der.date === auj ? "pesé aujourd'hui" : "depuis la pesée d'avant"}</div>
         </a>`,
+      ...((mRepas || mCal) ? window.Coach.blocs() : {}),
       journee: (mRepas || mCal || mSport) && `<div class="titre-section"><h2>Ma journée</h2>${mRepas ? `<a href="#menus-semaine">Voir la semaine ›</a>` : ""}</div>
       <div class="carte frise" id="frise"><p class="doux" style="margin:0">Chargement…</p></div>`,
     };
@@ -434,15 +435,22 @@
 
     $("#peser") && ($("#peser").onclick = () => window.Ajout.pesee());
     remplirAccueil({ p, s, auj, seance, faite, peseeAujourdhui, prochaine });
+    if (mRepas || mCal) window.Coach.remplirAccueil();
   }
 
   // Préférences de l'écran Aujourd'hui (gardées sur l'appareil)
-  const CARTES_ACCUEIL = { calories: "Calories du jour", pas: "Pas", poids: "Poids", journee: "Ma journée (repas et séance)" };
+  const CARTES_ACCUEIL = { calories: "Calories du jour", conseil: "Conseil du jour", pas: "Pas", poids: "Poids", eau: "Eau", journee: "Ma journée (repas et séance)", defis: "Défis de la semaine" };
   function prefsAccueil() {
     let v = {};
     try { v = JSON.parse(localStorage.getItem("accueil_cartes") || "{}"); } catch (e) {}
     const ordre = (v.ordre || []).filter((id) => CARTES_ACCUEIL[id]);
-    Object.keys(CARTES_ACCUEIL).forEach((id) => { if (!ordre.includes(id)) ordre.push(id); });
+    // une carte nouvelle (pas encore dans l'ordre enregistré) prend sa place d'origine
+    const defaut = Object.keys(CARTES_ACCUEIL);
+    defaut.forEach((id, i) => {
+      if (ordre.includes(id)) return;
+      const avant = defaut.slice(0, i).reverse().find((x) => ordre.includes(x));
+      ordre.splice(avant ? ordre.indexOf(avant) + 1 : 0, 0, id);
+    });
     return { ordre, caches: (v.caches || []).filter((id) => CARTES_ACCUEIL[id]) };
   }
   function personnaliserAccueil(blocs) {

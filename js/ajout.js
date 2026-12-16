@@ -36,6 +36,7 @@
         <button data-choix="pas"><span class="ico-tuile t-ciel">${I("walk", 22)}</span>Pas</button>
         <button data-choix="seance"><span class="ico-tuile t-indigo">${I("barbell", 22)}</span>Séance du jour</button>` : ""}
         ${m("sport") || m("cal") || m("poids") ? `<button data-choix="montre"><span class="ico-tuile t-rose">${I("device-watch", 22)}</span>${A().montreReliee(p) ? "Synchro montre" : "Relier la montre"}</button>` : ""}
+        ${(m("repas") || m("cal")) && window.Coach.reglages().eau ? `<button data-choix="eau"><span class="ico-tuile t-ciel">${I("droplet", 22)}</span>Verre d'eau</button>` : ""}
         ${m("repas") ? `<button data-choix="semaine"><span class="ico-tuile t-vert">${I("calendar-week", 22)}</span>Menus</button><button data-choix="placard"><span class="ico-tuile t-orange">${I("fridge", 22)}</span>Placard</button>` : ""}
       </div>`);
     const sur = (c, f) => { const b = q(`[data-choix="${c}"]`); if (b) b.onclick = f; };
@@ -45,6 +46,13 @@
     sur("activite", activite);
     sur("pas", () => pas());
     sur("seance", () => aller("#sport"));
+    sur("eau", async () => {
+      try {
+        const v = await window.Coach.ajouterEau(aujourdhui(), window.Coach.VERRE);
+        fermer(); A().toast(`Un verre d'eau noté : ${(v / 1000).toLocaleString("fr-FR")} L aujourd'hui`);
+        if (location.hash.slice(1) === "" || location.hash === "#accueil") A().router();
+      } catch (e) { A().toast(e.message, 5000); }
+    });
     sur("semaine", () => aller("#menus-semaine"));
     sur("placard", () => aller("#placard"));
     sur("montre", (e) => {

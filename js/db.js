@@ -117,6 +117,18 @@
           throw e;
         }
       },
+      // Eau bue (ml) : colonne à part, jamais écrite par la montre
+      async ajouterEau(date, ml) {
+        try {
+          const r = ok(await sb.from("sante_jour").select("eau_ml").eq("user_id", user.id).eq("date", date).maybeSingle());
+          const v = Math.max(0, Number(r?.eau_ml || 0) + ml);
+          ok(await sb.from("sante_jour").upsert({ user_id: user.id, date, eau_ml: v }, { onConflict: "user_id,date" }));
+          return v;
+        } catch (e) {
+          if (/eau_ml/.test(e.message)) throw new Error("Relance supabase/installation.sql dans Supabase (SQL Editor) pour pouvoir noter l'eau.");
+          throw e;
+        }
+      },
       async listerActivites(depuis) { return ok(await sb.from("activites").select("*").eq("user_id", user.id).gte("date", depuis).order("date")); },
       async ajouterActivite(x) { return ok(await sb.from("activites").insert({ ...x, user_id: user.id }).select().single()); },
       async supprimerActivite(id) { ok(await sb.from("activites").delete().eq("id", id)); },
@@ -251,6 +263,12 @@
         let r = d.sante.find((x) => x.date === date);
         if (!r) { r = { date, pas: null }; d.sante.push(r); d.sante.sort((a, b) => a.date.localeCompare(b.date)); }
         r.pas_ajoutes = Math.max(0, Number(r.pas_ajoutes || 0) + n); ecrire(db); return r.pas_ajoutes;
+      },
+      async ajouterEau(date, ml) {
+        const db = donnees(); const d = db.donnees[user.id]; d.sante ||= [];
+        let r = d.sante.find((x) => x.date === date);
+        if (!r) { r = { date, pas: null }; d.sante.push(r); d.sante.sort((a, b) => a.date.localeCompare(b.date)); }
+        r.eau_ml = Math.max(0, Number(r.eau_ml || 0) + ml); ecrire(db); return r.eau_ml;
       },
       async listerActivites(depuis) { return (donnees().donnees[user.id].activites || []).filter((x) => x.date >= depuis); },
       async ajouterActivite(x) { const db = donnees(); const d = db.donnees[user.id]; d.activites ||= []; const e = { ...x, id: uid(), created_at: new Date().toISOString() }; d.activites.push(e); ecrire(db); return e; },
