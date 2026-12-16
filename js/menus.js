@@ -265,6 +265,7 @@
           <div><label>Budget courses (€ / semaine)</label><input type="number" name="budget" min="0" step="5" inputmode="numeric" value="${pr.budget ?? ""}" placeholder="pas de limite"></div>
         </div>
         <p class="doux" style="margin-bottom:0">Les calories sont calculées pour toi ; les quantités des courses seront multipliées par le nombre de personnes. Le budget sert à estimer la liste de courses (prix moyens, à ajuster).</p>` },
+      window.Coach.etapeReglages(pr),
     ];
 
     const n = etapes.length;
@@ -353,6 +354,7 @@
         materiel: f.getAll("materiel"),
         personnes: Math.min(10, Math.max(1, Number(f.get("personnes")) || 1)),
         budget: Number(f.get("budget")) > 0 ? Number(f.get("budget")) : null,
+        coach: window.Coach.lireReglages(f),
         // notes des plats : un plat décoché ici est oublié, les autres notes restent
         notes: Object.fromEntries(Object.entries(pr.notes || {}).filter(([id, v]) =>
           !$$(`[name="${v === 1 ? "plats_oui" : "plats_non"}"]`).some((c) => c.value === id) || f.getAll(v === 1 ? "plats_oui" : "plats_non").includes(id))),

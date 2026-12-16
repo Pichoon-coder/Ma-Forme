@@ -490,3 +490,24 @@ details.carte summary { cursor: pointer; }
 .analyse-jour { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--bord);
   background: var(--fond); color: var(--texte); font: inherit; font-size: .8rem; cursor: pointer; }
 .analyse-jour:disabled { cursor: default; opacity: .7; }
+
+/* ---------- Conseils nutrition : conseil du jour, eau, défis (js/coach.js) ---------- */
+.coach-conseil { border-left: 4px solid var(--accent, #FF6B5A); }
+.coach-eau .verres { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.coach-eau .verre { color: var(--bord); line-height: 0; }
+.coach-eau .verre.plein { color: #0284c7; }
+.coach-eau .verre.plein svg { fill: #bae6fd; }
+.coach-defis .defi { padding: 10px 0 4px; border-top: 1px solid var(--bord); margin-top: 10px; }
+.coach-defis .defi:first-of-type { border-top: 0; margin-top: 4px; }
+.defi-jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; }
+.defi-jour { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.defi-jour small { font-size: .7rem; color: var(--doux); }
+.defi-jour i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .8rem;
+  border: 1.5px solid var(--bord); color: var(--doux); }
+.defi-jour.ok i { background: #16a34a; border-color: #16a34a; color: #fff; }
+.defi-jour.rate i { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
+.defi-jour.encours i { border-style: dashed; border-color: var(--principal, #0E3B66); }
+.defi-jour.futur i { opacity: .45; }
+.defi-jour.auj small { color: var(--texte, inherit); font-weight: 800; }
+.coach-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coach-tete > :last-child { flex: none; }
