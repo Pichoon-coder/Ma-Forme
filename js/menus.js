@@ -518,7 +518,7 @@
       if (id === sauf || !permis(id, pr)) continue;
       const st = stock(ctx), reste = st[id];
       const aLaMaison = reste === Infinity || (reste !== undefined && reste >= liste[id][0] * 0.5);
-      const s = ctx.rnd() * 2 + (aLaMaison ? 4 : 0) - (ctx.desserts[id] || 0) * 1.5;
+      const s = ctx.rnd() * 2 + (aLaMaison ? (ctx.placardSeul ? 20 : 4) : 0) - (ctx.desserts[id] || 0) * 1.5;
       if (s > score) { score = s; meilleur = id; }
     }
     if (meilleur) { ctx.desserts[meilleur] = (ctx.desserts[meilleur] || 0) + 1; consommer(ctx, { [meilleur]: liste[meilleur][0] }); }
@@ -685,10 +685,28 @@
     for (const [id, g] of Object.entries(r.ing)) if (!pl.has(id)) e += ((g * f) / 1000) * RC().INGREDIENTS[id][3];
     return e;
   }
-  function contexte(pr, rnd, utilise, economie = 3) {
+  // mode = "placard" : la semaine se fait avec ce qu'il y a à la maison (on évite d'acheter)
+  function contexte(pr, rnd, utilise, economie = 3, mode = sem.plan?.mode) {
     const cibles = {};
     repartition(pr).repas.forEach((x) => (cibles[x.id] = x.kcal));
-    return { rnd, utilise, cibles, pl: placard(), economie, desserts: {}, personnes: pr.personnes || 1 };
+    return { rnd, utilise, cibles, pl: placard(), economie, desserts: {}, personnes: pr.personnes || 1, placardSeul: mode === "placard" };
+  }
+
+  // ---------------- Équivalences (semaine « avec mon placard ») ----------------
+  // Produits qui se remplacent l'un l'autre dans une recette : si la recette demande des
+  // pâtes complètes et qu'il y a des pâtes au placard, on prend les pâtes.
+  const EQUIVALENTS = [
+    ["pates", "pates_completes"], ["lentilles", "lentilles_corail"], ["tomates_concassees", "coulis_tomate"],
+    ["poulet", "poulet_cuisse", "dinde"], ["cabillaud", "merlu"], ["fromage_blanc", "skyr"], ["yaourt", "yaourt_grec"],
+    ["tomate", "tomate_cerise"], ["huile_olive", "huile_colza"], ["emmental", "parmesan"], ["jambon", "blanc_dinde"],
+  ];
+  const familleDe = (id) => /^pain(_|$)/.test(id) && !/^pain_(burger|pita)$/.test(id) ? "pain" : EQUIVALENTS.findIndex((g) => g.includes(id));
+  // un produit du placard qui peut remplacer id (ou null)
+  function equivalent(id, pl) {
+    const f = familleDe(id);
+    if (f === -1) return null;
+    for (const x of pl) if (x !== id && RC().INGREDIENTS[x] && familleDe(x) === f) return x;
+    return null;
   }
 
   // ---------------- Priorité au placard ----------------
@@ -704,14 +722,23 @@
       const g = qte[id] && enBase ? enBase(qte[id], id) : null;
       st[id] = g == null ? Infinity : g;
     }
-    ctx.stock = st; ctx.pris = {};
+    ctx.stock = st; ctx.pris = {}; ctx.achete = {};
     return st;
+  }
+  // l'ingrédient tel qu'on le prend : lui-même, ou (semaine placard) son équivalent au placard
+  function source(ctx, id) {
+    const st = stock(ctx);
+    if (!ctx.placardSeul || st[id] !== undefined) return id;
+    const e = equivalent(id, Object.keys(st));
+    return e && st[e] !== undefined ? e : id;
   }
   // un repas prévu « utilise » ce qu'il prend dans le placard (quantités pour tout le foyer)
   function consommer(ctx, contenu) {
     const st = stock(ctx), k = ctx.personnes || 1;
-    for (const [id, g] of Object.entries(contenu)) {
-      if (st[id] === undefined) continue;
+    for (const [id0, g] of Object.entries(contenu)) {
+      const id = source(ctx, id0);
+      // semaine placard : ce qu'on doit acheter pour un repas servira aussi aux suivants
+      if (st[id] === undefined) { if (ctx.placardSeul && !BASIQUES.includes(id)) ctx.achete[id] = true; continue; }
       ctx.pris[id] = (ctx.pris[id] || 0) + 1;
       if (st[id] !== Infinity) st[id] = Math.max(0, st[id] - g * k);
     }
@@ -719,20 +746,24 @@
   // Part de la recette couverte par le placard : { bonus, manque (€ à acheter), ids }
   function partPlacard(r, f, ctx) {
     const st = stock(ctx), k = ctx.personnes || 1, ING = RC().INGREDIENTS;
-    let total = 0, couvert = 0, nb = 0, manque = 0;
+    let total = 0, couvert = 0, nb = 0, manque = 0, nbManque = 0, coutManque = 0;
     const ids = [];
     for (const [id, g] of Object.entries(r.ing)) {
       const besoin = g * f * k, prix = (besoin / 1000) * ING[id][3];
       if (BASIQUES.includes(id)) continue;
       total += prix;
-      const reste = st[id];
+      const reste = st[source(ctx, id)];
       // sans quantité : on suppose qu'il y en a, mais de moins en moins à chaque repas qui l'utilise
       const c = reste === undefined ? 0 : reste === Infinity ? 1 / (1 + (ctx.pris[id] || 0)) : Math.min(1, reste / besoin);
       if (c > 0) { couvert += prix * c; nb += c; ids.push(id); }
       manque += reste === Infinity ? 0 : prix * (1 - c);
+      // ce qu'il faudrait acheter (« j'en ai » sans quantité = on en a assez)
+      // (déjà acheté pour un autre repas de la semaine : ça compte beaucoup moins)
+      const m = (reste === undefined ? 1 : reste === Infinity ? 0 : 1 - c) * (ctx.achete?.[id] ? 0.3 : 1);
+      if (m > 0.05) { nbManque += m; coutManque += prix * m; }
     }
     const part = total > 0 ? couvert / total : 0;
-    return { bonus: Math.min(8, nb * 3) + part * 6, manque: manque / k, ids };
+    return { bonus: Math.min(8, nb * 3) + part * 6, manque: manque / k, ids, nbManque, partManque: total > 0 ? coutManque / total : 0 };
   }
 
   // Choisit la meilleure recette pour un repas
@@ -762,13 +793,16 @@
       const f = ctx.cibles?.[type] ? facteur(rr, ctx.cibles[type], type) : 1;
       const pp = partPlacard(rr, f, ctx);
       s += pp.bonus;
+      // semaine « avec mon placard » : chaque ingrédient à acheter coûte cher au score
+      if (ctx.placardSeul) s -= pp.nbManque * 14 + pp.partManque * 20;
       // budget : on pénalise ce qui dépasse la part du budget prévue pour ce repas
-      if (pr.budget && ctx.cibles?.[type]) {
+      else if (pr.budget && ctx.cibles?.[type]) {
         const part = (pr.budget / 7 / (pr.personnes || 1)) * (parts(pr)[type] / 100);
         s -= Math.max(0, pp.manque - part) * (ctx.economie || 3);
       }
       const n = ctx.utilise[r.id] || 0;
-      s -= n * (famille === "dejeuner" ? 25 : 7);
+      // semaine placard : on accepte de manger plus souvent la même chose
+      s -= n * (famille === "dejeuner" ? (ctx.placardSeul ? 12 : 25) : 7);
       if (s > score) { score = s; meilleur = r; }
     }
     return meilleur;
@@ -776,11 +810,12 @@
 
   // Prépare toute la semaine. Les repas « gardés » (verrou) de l'ancien planning restent.
   // voisins = { lundi: plan } des semaines d'avant et d'après (jours de cuisine à cheval sur 2 semaines)
-  function genererSemaine(lundi, pr, ancien, graine, economie, voisins = {}) {
+  // mode : "courses" (je refais des courses) ou "placard" (je fais avec mon placard)
+  function genererSemaine(lundi, pr, ancien, graine, economie, voisins = {}, mode = ancien?.mode || "courses") {
     const { ajouterJours } = A();
     const rep = repartition(pr), cibles = {};
     rep.repas.forEach((x) => (cibles[x.id] = x.kcal));
-    const ctx = contexte(pr, hasard(graine), {}, economie);
+    const ctx = contexte(pr, hasard(graine), {}, economie, mode);
     const jours = {};
     const compter = (m) => { if (m && m.r) ctx.utilise[m.r] = (ctx.utilise[m.r] || 0) + 1; };
     const estGarde = (d, m) => m && (m.verrou || m.mange || (ancien?.figer && d < ancien.figer));
@@ -869,7 +904,7 @@
     }
     // fruit et laitage (les repas gardés aussi, sauf ceux déjà mangés)
     Object.entries(jours).forEach(([date, j]) => ORDRE.forEach((t) => { if (!(ancien?.figer && date < ancien.figer)) garnir(j[t], t, pr, ctx); }));
-    return { graine, cree: new Date().toISOString(), jours, coches: ancien?.coches || [], retires: ancien?.retires || [], dsig: sigDesserts(pr) };
+    return { graine, cree: new Date().toISOString(), mode, jours, coches: ancien?.coches || [], retires: ancien?.retires || [], dsig: sigDesserts(pr) };
   }
 
   // ---------------- Écran « Ma semaine » ----------------
@@ -910,12 +945,19 @@
         <button data-decal="0" class="${sem.decal === 0 ? "actif" : ""}">Cette semaine</button>
         <button data-decal="1" class="${sem.decal === 1 ? "actif" : ""}">Semaine prochaine</button>
       </div>`;
+    // placard jamais rempli (ou seulement les basiques) : le mode placard ne peut pas faire grand-chose
+    const plRempli = [...placard()].some((id) => !BASIQUES.includes(id));
+    const avertPlacard = plRempli ? "" : `<p class="alerte" style="margin:12px 0 0;font-size:.9rem">Ton placard est vide dans l'appli : <a href="#placard">remplis « Mon placard »</a> pour que les menus partent de ce que tu as.</p>`;
     if (!plan) {
       ecran.innerHTML = `${entete}
         <div class="carte">
           <p style="margin-top:0">Semaine du <b>${dateFr(lundi, { day: "numeric", month: "long" })}</b> : aucun menu pour l'instant.</p>
-          <p class="doux">L'appli choisit des recettes selon tes goûts, ton temps et tes calories, en utilisant d'abord ce qu'il y a dans ton placard. Tu pourras remplacer chaque repas.</p>
-          <button class="bouton" id="generer">${I("chef-hat", 18)} Préparer ma semaine</button>
+          <p class="doux">L'appli choisit des recettes selon tes goûts, ton temps et tes calories. Tu pourras remplacer chaque repas. Pour cette semaine :</p>
+          <button class="bouton" data-generer="courses" style="width:100%">${I("shopping-cart", 18)} Je refais des courses</button>
+          <p class="doux" style="margin:4px 4px 12px;font-size:.84rem">Menus variés, en utilisant d'abord ton placard, avec une liste de courses.</p>
+          <button class="bouton secondaire" data-generer="placard" style="width:100%">${I("fridge", 18)} Je fais avec mon placard</button>
+          <p class="doux" style="margin:4px 4px 0;font-size:.84rem">Menus composés avec ce que tu as déjà : la liste de courses se réduit au strict minimum.</p>
+          ${avertPlacard}
         </div>`;
     } else {
       const jours = [...Array(7)].map((_, i) => ajouterJours(lundi, i));
@@ -938,7 +980,11 @@
           m.ss ? "sans féculent ce soir" : null,
           m.double ? `cuisiner pour 2 repas (demain midi${midi(pr, (indexJour(sem.jour) + 1) % 7) === "gamelle" ? ", en gamelle" : ""})` : null].filter(Boolean).join(" · ");
         const passe = sem.jour <= auj;
-        const duPlacard = Object.keys(r.ing).filter((id) => plMaison.has(id) && !BASIQUES.includes(id)).map((id) => RC().INGREDIENTS[id][0]);
+        const duPlacard = Object.keys(r.ing).filter((id) => !BASIQUES.includes(id)).map((id) => {
+          if (plMaison.has(id)) return RC().INGREDIENTS[id][0];
+          const e = plan.mode === "placard" && equivalent(id, plMaison);
+          return e ? `${RC().INGREDIENTS[e][0]} (au lieu de ${RC().INGREDIENTS[id][0].toLowerCase()})` : null;
+        }).filter(Boolean);
         return `<div class="carte" data-type="${t}">${titre}<span>${nb(v.kcal, 0)} kcal</span></div>
           <button class="lien-recette" data-voir="${t}">${esc(r.nom)}</button>
           ${des.length ? `<div class="desserts">${m.fruit ? `<button class="puce-btn petit" data-autre="fruit:${t}" title="Changer le fruit">${I("apple", 14)} ${esc(FRUITS[m.fruit][1])}</button>` : ""}${m.laitage ? `<button class="puce-btn petit" data-autre="laitage:${t}" title="Changer le laitage">${I("cheese", 14)} ${esc(LAITAGES[m.laitage][1])}</button>` : ""}</div>` : ""}
@@ -973,7 +1019,18 @@
           ${aCuisiner.map((id) => { const n = repasDuLot(sem.jour, id).length; return `<button class="lien-recette" data-lot="${id}" style="display:block;margin:6px 0">${esc(recette(id).nom)} <span class="doux">· ${n} repas</span></button>`; }).join("")}
           <p class="doux" style="margin-bottom:0">Touche un plat pour les quantités totales et le nombre de boîtes.</p>
         </div>` : "";
-      ecran.innerHTML = `${entete}${bandeau}${bandeauMidis}
+      const enPlacard = plan.mode === "placard";
+      const carteMode = `<div class="carte" style="padding-bottom:10px">
+          <div class="segment" style="margin:0">
+            <button data-mode="courses" class="${enPlacard ? "" : "actif"}">Je refais des courses</button>
+            <button data-mode="placard" class="${enPlacard ? "actif" : ""}">Avec mon placard</button>
+          </div>
+          <p class="doux" style="margin:8px 2px 0;font-size:.84rem">${enPlacard
+            ? `Menus faits avec ce que tu as à la maison. La <a href="#courses">liste de courses</a> ne garde que ce qui manque vraiment.`
+            : `Menus variés qui utilisent d'abord ton placard, avec une <a href="#courses">liste de courses</a>.`}</p>
+          ${enPlacard ? avertPlacard : ""}
+        </div>`;
+      ecran.innerHTML = `${entete}${carteMode}${bandeau}${bandeauMidis}
         <div class="jours-semaine">${jours.map((d, i) => `<button data-jour="${d}" class="${d === sem.jour ? "actif" : ""} ${d === auj ? "aujourdhui" : ""}"><span>${JOURS_C[i]}</span><b>${Number(d.slice(8))}</b></button>`).join("")}</div>
         <div class="ligne-sb" style="margin:12px 4px 8px"><h3 style="margin:0">${JOURS_L[jours.indexOf(sem.jour)]} ${dateFr(sem.jour, { day: "numeric", month: "short" })}</h3><span class="doux">${nb(totalJour, 0)} / ${nb(rep.total, 0)} kcal</span></div>
         ${carteCuisine}${cartes}
@@ -983,12 +1040,18 @@
     }
     $$("[data-decal]").forEach((b) => (b.onclick = () => { sem.decal = Number(b.dataset.decal); ecranSemaine(); }));
     $$("[data-jour]").forEach((b) => (b.onclick = () => { sem.jour = b.dataset.jour; dessinerSemaine(); }));
-    const generer = async (ancien) => {
+    const generer = async (ancien, mode) => {
       if (batchOn(pr)) sem.voisins = await voisinsDe(lundi);
-      sem.plan = genererSemaine(lundi, pr, ancien ? { ...ancien, figer: A().aujourdhui() } : null, Math.floor(Math.random() * 1e9), undefined, sem.voisins);
+      sem.plan = genererSemaine(lundi, pr, ancien ? { ...ancien, figer: A().aujourdhui() } : null, Math.floor(Math.random() * 1e9), undefined, sem.voisins, mode || ancien?.mode || "courses");
       await sauver(); dessinerSemaine();
     };
-    $("#generer") && ($("#generer").onclick = () => generer(null));
+    $$("[data-generer]").forEach((b) => (b.onclick = () => generer(null, b.dataset.generer)));
+    // changer de mode : on refait les repas à venir (gardés, mangés et passés ne bougent pas)
+    $$("[data-mode]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.mode === (sem.plan.mode || "courses")) return;
+      await generer(sem.plan, b.dataset.mode);
+      A().toast(b.dataset.mode === "placard" ? "Menus refaits avec ce que tu as au placard." : "Menus refaits : tu peux refaire des courses.", 4000);
+    }));
     $("#regenerer") && ($("#regenerer").onclick = () => generer(sem.plan));
     $$("[data-voir]").forEach((b) => (b.onclick = () => { sem.detail = { date: sem.jour, type: b.dataset.voir }; ecranRecette(); }));
     $$("[data-lot]").forEach((b) => (b.onclick = () => { sem.detail = { lot: sem.jour, r: b.dataset.lot }; ecranRecette(); }));
@@ -1011,7 +1074,7 @@
     $$("[data-autre]").forEach((b) => (b.onclick = async () => {
       const [cle, t] = b.dataset.autre.split(":"), m = plan.jours[sem.jour][t];
       if (m.mange) return;
-      const ctx = { rnd: Math.random, desserts: {}, pl: placard() };
+      const ctx = { rnd: Math.random, desserts: {}, pl: placard(), placardSeul: plan.mode === "placard" };
       const nouveau = choisirDessert(cle === "fruit" ? FRUITS : LAITAGES, pr, ctx, m[cle]);
       if (!nouveau) return A().toast("Pas d'autre choix compatible.");
       m[cle] = nouveau;
@@ -1410,5 +1473,5 @@
     if (location.hash === "#menus-semaine") ecranSemaine(); else location.hash = "#menus-semaine";
   }
 
-  window.EcranMenus = { voisinsDe, placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, entreeRetiree, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
+  window.EcranMenus = { equivalent, voisinsDe, placardInfos, placardAEnregistrer, contenuRepas, garnirPlan, sauverSilencieux, decouper, placard, cout, recette, quantite, BASIQUES, ORDRE, repasDuJour, noterDepuis, voirRecette, entreeRetiree, aDesPreferences: () => dispo() && !!prefs(), afficher, questionnaire, resume, repartition, PARTS, ecranSemaine, genererSemaine, nutri, chargerCiqual, etiquettes, interdit };
 })();
