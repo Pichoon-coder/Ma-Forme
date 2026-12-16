@@ -468,3 +468,25 @@ details.carte summary { cursor: pointer; }
 .circuit-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 6px; }
 .circuit-mvt { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 12.5px; line-height: 1.25; padding: 4px; border: 1px solid var(--bord); border-radius: 12px; background: var(--fond); }
 .circuit-mvt svg, .circuit-mvt canvas { display: block; width: 72px; height: auto; }
+
+/* ---------- Analyse des repas (note sur 10, conseils) ---------- */
+.analyse-pastille { display: inline-flex; align-items: baseline; gap: 1px; padding: 3px 9px; border-radius: 99px; font-weight: 800; font-size: .95rem;
+  color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); flex: none; }
+.analyse-pastille small { font-size: .7rem; font-weight: 600; opacity: .8; }
+.analyse-pastille.petite { font-size: .85rem; padding: 2px 8px; }
+.analyse-pastille.vide { --c: var(--doux); opacity: .5; }
+.analyse-repas { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 12px;
+  background: var(--fond); border: 1px solid var(--bord); color: var(--texte); font: inherit; cursor: pointer; text-align: left; }
+.analyse-niveau { font-weight: 700; font-size: .9rem; }
+.analyse-detail { padding: 6px 2px 0; }
+.analyse-point { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: .92rem; }
+.analyse-point svg { flex: none; margin-top: 2px; }
+.analyse-point.plus svg { color: #16a34a; }
+.analyse-point.moins svg { color: #e08a00; }
+.analyse-chiffres { font-size: .8rem; margin-top: 6px; }
+.analyse-jauge { margin-top: 8px; font-size: .92rem; }
+.analyse-jauge .barre-budget { margin: 4px 0 0; height: 8px; }
+.analyse-semaine { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
+.analyse-jour { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-radius: 10px; border: 1px solid var(--bord);
+  background: var(--fond); color: var(--texte); font: inherit; font-size: .8rem; cursor: pointer; }
+.analyse-jour:disabled { cursor: default; opacity: .7; }

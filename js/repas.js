@@ -60,9 +60,9 @@
     if (ciq) return ciq;
     const r = await fetch("data/ciqual.json");
     const d = await r.json();
-    d.liste = d.aliments.map(([code, nom, groupe, kcal, p, g, l]) => ({
+    d.liste = d.aliments.map(([code, nom, groupe, kcal, p, g, l, fib]) => ({
       source: "ciqual", code: String(code), cle: "ciqual:" + code, nom, groupe,
-      kcal100: kcal, prot100: p, gluc100: g, lip100: l, norm: " " + normaliser(nom).replace(/[^a-z0-9]+/g, " "),
+      kcal100: kcal, prot100: p, gluc100: g, lip100: l, fib100: fib ?? null, norm: " " + normaliser(nom).replace(/[^a-z0-9]+/g, " "),
     }));
     d.liste.forEach((a) => {
       const p = K().portion(a, d.groupes); a.portion_g = p.g; a.portion_label = p.label;
@@ -199,6 +199,9 @@
       ecran.innerHTML = `<div class="alerte" style="margin-top:20px"><b>Le suivi des repas n'est pas encore activé.</b><br>Lance la mise à jour SQL <code>installation.sql</code> dans Supabase (voir les instructions).<br><span class="doux">${esc(e.message)}</span></div>`;
       return;
     }
+    // analyse des repas (note sur 10, conseils) : calculée dans l'appli
+    let an = null;
+    try { an = window.Analyse.analyserJour(d.entrees, await window.Analyse.contexte(date, d.budget)); } catch (e) { console.warn("analyse", e); }
     if (dateJour !== date || location.hash.slice(1) !== "repas") return;
     const pct = Math.min(100, (d.mange / Math.max(1, d.budget)) * 100);
     const depasse = d.restant < 0;
@@ -237,9 +240,12 @@
               <button class="entree-modif" data-modif-entree="${e.id}" aria-label="Modifier ${esc(e.nom)}"><div>${esc(e.nom)}</div><div class="doux">${e.quantite_g ? qteTexte(Number(e.quantite_g), uniteDe(e) === "ml") + " · " : ""}${kcalFmt(e.kcal)} kcal ${I("pencil", 14)}</div></button>
               <button class="echanger" data-suppr-entree="${e.id}" aria-label="Supprimer ${esc(e.nom)}">${I("x", 18)}</button>
             </div>`).join("")}
+          ${reduit ? "" : window.Analyse.ligneRepas(an?.repas.find((x) => x.type === r.id))}
           ${reduit ? "" : `<button class="bouton petit secondaire" data-ajout="${r.id}" style="margin-top:8px">+ Ajouter</button>`}
         </div>`;
       }).join("")}
+
+      ${window.Analyse.carteJour(an, date === aujourdhui() ? "Analyse de ta journée" : "Analyse de la journée")}
 
       <div class="carte">
         <div class="ligne"><h3 style="margin:0" class="titre-ico">${I("flame")} Dépense sportive</h3><span class="doux" style="text-align:right">${d.bruleReel ? kcalFmt(d.bruleReel) + " kcal" + (d.part < 1 ? `<br>${kcalFmt(d.brule)} compté${d.brule > 1 ? "s" : ""}` : "") : ""}</span></div>
@@ -266,6 +272,7 @@
       <p class="doux centre" style="font-size:.75rem">Sources : Anses, table Ciqual 2025 · Open Food Facts (ODbL).<br>Estimations indicatives, à valider avec ton médecin ou un diététicien.</p>`;
 
     const $$ = A().$$;
+    window.Analyse.brancher(ecran);
     if (redessin) A().restaurerDefil(yAvant);
     else if (yJour != null) { A().restaurerDefil(yJour); yJour = null; }
     $$("[data-jour]").forEach((b) => (b.onclick = () => { dateJour = ajouterJours(date, Number(b.dataset.jour)); afficher(); }));
@@ -566,5 +573,8 @@
     }
   }
 
-  window.EcranRepas = { lancerScan, arreterScan, afficher, carteAccueil, donneesJour, ciqual, chercherCiqual, depuisOFF };
+    // ouvrir le journal d'un jour précis (depuis l'analyse de la semaine)
+  function ouvrirJour(date) { dateJour = date; yJour = null; if (location.hash === "#repas") afficher(); else location.hash = "#repas"; }
+
+  window.EcranRepas = { ouvrirJour, lancerScan, arreterScan, afficher, carteAccueil, donneesJour, ciqual, chercherCiqual, depuisOFF };
 })();
