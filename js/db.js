@@ -31,6 +31,12 @@
 
     return {
       modeDemo: false,
+      // mannequin 3D des gestes (Mixamo) : bucket privé, lisible seulement une fois connecté
+      async gestes3d() {
+        const { data, error } = await sb.storage.from("gestes").download("gestes-v1.glb");
+        if (error) throw new Error(error.message);
+        return await data.arrayBuffer();
+      },
       async utilisateur() {
         const { data } = await sb.auth.getSession();
         user = data.session?.user || null;
