@@ -35,7 +35,8 @@
   const placardDispo = () => A().DB.modeDemo || (A().etat.profil && "placard" in A().etat.profil);
 
   // ---------------- Calcul de la liste ----------------
-  function besoins(plan, depuis, personnes) {
+  // sub(id) : produit qu'on prend vraiment (semaine placard : un équivalent déjà à la maison)
+  function besoins(plan, depuis, personnes, sub = (id) => id) {
     const total = {}, recettes = {};
     for (const [date, j] of Object.entries(plan.jours)) {
       if (date < depuis) continue;
@@ -44,7 +45,8 @@
         if (!m || !m.r || m.mange) continue;
         const r = M().recette(m.r);
         if (!r) continue;
-        for (const [id, g] of Object.entries(M().contenuRepas(m))) {
+        for (const [id0, g] of Object.entries(M().contenuRepas(m))) {
+          const id = sub(id0);
           total[id] = (total[id] || 0) + g * personnes;
           (recettes[id] ||= new Set()).add(id === m.fruit || id === m.laitage ? "fin de repas" : r.nom);
         }
@@ -170,7 +172,8 @@
     const pl = M().placard(), coches = new Set(plan.coches || []), retires = new Set(plan.retires || []);
     // au placard avec une quantité : on n'achète que ce qui manque
     const infos = M().placardInfos();
-    const tout = besoins(plan, depuis, pr.personnes || 1).map((x) => {
+    const sub = plan.mode === "placard" ? (id) => (pl.has(id) ? id : M().equivalent(id, pl) || id) : undefined;
+    const tout = besoins(plan, depuis, pr.personnes || 1, sub).map((x) => {
       if (!pl.has(x.id)) return x;
       const dispo = enBase(infos.qte[x.id], x.id);
       x.aDeja = texteQte(infos.qte[x.id], x.id);
@@ -203,7 +206,9 @@
       return l.length ? `<div class="carte rayon" data-rayon-liste="${id}"><h3>${nom}</h3>${l.map(ligne).join("")}</div>` : "";
     }).join("");
 
+    const enPlacard = plan.mode === "placard";
     ecran.innerHTML = `${segment("liste")}<div data-liste-courses hidden></div>${choixSemaine}
+      ${enPlacard ? `<div class="alerte" style="margin-bottom:12px">${I("fridge", 16)} <b>Semaine avec ton placard.</b> Les menus utilisent ce que tu as déjà ; il ne reste ici que le strict minimum à acheter${aAcheterL.length ? ` (${aAcheterL.length} article${aAcheterL.length > 1 ? "s" : ""})` : ""}. <a href="#menus-semaine">Changer dans Semaine</a></div>` : ""}
       <div class="carte">
         <div class="ligne-sb"><span>${vue.decal === 0 ? `Du ${dateFr(depuis, { weekday: "long", day: "numeric" })} à dimanche` : `Semaine du ${dateFr(vue.lundi, { day: "numeric", month: "long" })}`} · ${pr.personnes} pers.</span><b>${euros(total)}</b></div>
         ${budget ? `<div class="barre-budget ${depasse ? "depasse" : ""}"><div style="width:${pc}%"></div></div>
