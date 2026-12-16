@@ -606,7 +606,7 @@
       const v = LEGUMES_EN_PLUS.find((id) => permis(id, pr));
       if (v) { ing[v] = PLUS_LEGUMES; ajout[v] = PLUS_LEGUMES; }
     }
-    return (cacheSoir[cle] = { ...r, ing, ss: true, retires, ajout });
+    return (cacheSoir[cle] = { ...r, nom: RC().SOIR_SANS_FECULENT.get(r.id) || r.nom + " (sans féculent)", ing, ss: true, retires, ajout });
   }
   // la recette telle qu'elle est servie pour ce repas (sans féculent le soir si besoin)
   function plat(m, pr = prefs()) {
@@ -1394,7 +1394,7 @@
     repartition(pr).repas.forEach((x) => (cibles[x.id] = x.kcal));
     const gamelle = midi(pr, indexJour(date)) === "gamelle";
     return ORDRE.filter((t) => j[t]).map((t) => {
-      const m = j[t], r = !m.dehors && !m.aucun ? recette(m.r) : null;
+      const m = j[t], r = !m.dehors && !m.aucun ? plat(m, pr) : null;
       const note = [m.lot ? (m.lot === date ? "jour de cuisine en grande quantité" : `préparé ${jourCourt(m.lot)}${aCongeler(date, m.lot) ? " (congelé)" : ""}`) : null, m.ss ? "sans féculent" : null].filter(Boolean).join(" · ");
       return { type: t, note, nom: r ? r.nom : NOMS_REPAS[t], desserts: r ? libDesserts(m) : [], kcal: r ? Math.round(nutriRepas(m).kcal) : cibles[t] || 0, mange: !!m.mange, reste: !!m.reste, double: !!m.double, dehors: !!m.dehors, aucun: !r && !m.dehors, gamelle: t === "dejeuner" && gamelle && !m.dehors };
     });
