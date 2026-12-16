@@ -508,12 +508,40 @@ window.RECETTES = (function () {
   // Plats dont le féculent (riz, pâtes, pommes de terre, pain…) est un accompagnement :
   // le soir, pour perdre du poids, on peut le servir sans, avec plus de légumes.
   // Les autres plats avec féculent (pâtes bolognaise, pizza, lentilles…) ne sont pas proposés le soir.
-  const SOIR_SANS_FECULENT = new Set([
-    "poulet_four_pdt", "steak_puree_carottes", "gratin_pates_jambon", "quiche_lorraine", "papillote_cabillaud", "saumon_haricots_pdt",
-    "boeuf_carottes", "dinde_creme_champignons", "omelette_champignons", "soupe_legumes_chevre", "ratatouille_oeuf", "filet_mignon_moutarde",
-    "salade_nicoise", "gratin_chou_fleur", "veloute_butternut", "merlu_patate_douce", "sardines_salade_pdt", "shakshuka", "couscous_poulet",
-    "tajine_poulet", "chili_con_carne", "fajitas_poulet", "salade_cesar", "poulet_saute_legumes", "poulet_tikka", "tofu_brocoli",
-    "saumon_soja_miel", "poulet_curry_coco", "saumon_quinoa_brocoli", "poulet_citron_semoule", "dinde_pita", "pates_saumon_epinards",
+  // id → nom du plat servi le soir, sans féculent
+  const SOIR_SANS_FECULENT = new Map([
+    ["poulet_four_pdt", "Cuisses de poulet au four et haricots verts"],
+    ["steak_puree_carottes", "Steak haché et carottes"],
+    ["gratin_pates_jambon", "Gratin de brocoli au jambon"],
+    ["quiche_lorraine", "Quiche lorraine sans pâte et salade"],
+    ["papillote_cabillaud", "Cabillaud en papillote et courgettes"],
+    ["saumon_haricots_pdt", "Saumon et haricots verts"],
+    ["boeuf_carottes", "Bœuf mijoté aux carottes et champignons, sans pommes de terre"],
+    ["dinde_creme_champignons", "Escalope de dinde à la crème et champignons"],
+    ["omelette_champignons", "Omelette aux champignons et salade"],
+    ["soupe_legumes_chevre", "Soupe de légumes au chèvre, sans pain"],
+    ["ratatouille_oeuf", "Ratatouille et œufs au plat"],
+    ["filet_mignon_moutarde", "Filet mignon à la moutarde et haricots verts"],
+    ["salade_nicoise", "Salade niçoise sans pommes de terre"],
+    ["gratin_chou_fleur", "Gratin de chou-fleur au jambon, sans chapelure"],
+    ["veloute_butternut", "Velouté de butternut au chèvre, sans tartine"],
+    ["merlu_patate_douce", "Merlu au citron et épinards"],
+    ["sardines_salade_pdt", "Salade composée aux sardines"],
+    ["shakshuka", "Shakshuka (œufs à la tomate), sans pain"],
+    ["couscous_poulet", "Poulet et légumes façon couscous, sans semoule"],
+    ["tajine_poulet", "Tajine de poulet aux carottes et citron, sans semoule"],
+    ["chili_con_carne", "Chili con carne sans riz ni haricots"],
+    ["fajitas_poulet", "Poêlée de poulet et poivrons façon fajitas"],
+    ["salade_cesar", "Salade César au poulet, sans croûtons"],
+    ["poulet_saute_legumes", "Poulet sauté aux légumes"],
+    ["poulet_tikka", "Poulet façon tikka masala"],
+    ["tofu_brocoli", "Tofu sauté au brocoli"],
+    ["saumon_soja_miel", "Saumon laqué soja-miel et haricots verts"],
+    ["poulet_curry_coco", "Poulet au curry et lait de coco"],
+    ["saumon_quinoa_brocoli", "Saumon et brocoli"],
+    ["poulet_citron_semoule", "Poulet au citron et légumes rôtis"],
+    ["dinde_pita", "Brochettes de dinde, crudités et sauce yaourt"],
+    ["pates_saumon_epinards", "Saumon à la crème et aux épinards"],
   ]);
 
   return { INGREDIENTS, RECETTES, SORTES_PAIN, FORMES_PAIN, nomPain, SOIR_SANS_FECULENT };
