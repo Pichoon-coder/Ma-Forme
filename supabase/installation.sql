@@ -122,6 +122,10 @@ alter table public.profils
   add column if not exists rappel_sport_envoye date,
   add column if not exists rappel_pesee_envoye date;
 
+-- Pesée quotidienne (2026-12-18) : une heure de rappel par jour, clés "0" (dimanche) à "6" (samedi),
+-- valeur "HH:MM" ou "" (pas de rappel ce jour). Absente : rappel_pesee_heure tous les jours.
+alter table public.profils add column if not exists rappel_pesee_heures jsonb;
+
 -- ---------- Appareils abonnés aux notifications ----------
 create table if not exists public.abonnements_push (
   id uuid primary key default gen_random_uuid(),

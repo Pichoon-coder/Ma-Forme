@@ -65,16 +65,20 @@
     const ecartBudget = mange - somme(complets, "budget");
     const deficit = depense - mange;                      // > 0 : on a dépensé plus que mangé
 
-    // Poids : dernière pesée de la semaine comparée à la dernière avant lundi
+    // Poids : pesée quotidienne → moyenne de la semaine comparée à celle de la semaine d'avant
+    // (dès 3 pesées dans chacune). Sinon : dernière pesée de la semaine vs dernière avant lundi.
     const avant = [...pts].reverse().find((x) => x.date < lundi);
     const derniere = [...pts].reverse().find((x) => x.date >= lundi && x.date <= dimanche);
-    const dPoids = avant && derniere ? derniere.poids - avant.poids : null;
+    const moyenne = (de, a) => { const l = pts.filter((x) => !x.depart && x.date >= de && x.date <= a); return l.length >= 3 ? { val: l.reduce((t, x) => t + x.poids, 0) / l.length, n: l.length } : null; };
+    const moySem = moyenne(lundi, dimanche), moyAvant = moyenne(ajouterJours(lundi, -7), ajouterJours(lundi, -1));
+    const parMoyenne = !!(moySem && moyAvant);
+    const dPoids = parMoyenne ? moySem.val - moyAvant.val : avant && derniere ? derniere.poids - avant.poids : null;
 
     const avecPas = detail.filter((d) => d.pas != null);
     return {
       lundi, dimanche, detail, sansRepas: repas == null,
       energie: { jours: complets.length, mange, depense, deficit, ecartBudget, kgTheorique: complets.length ? -deficit / KCAL_PAR_KG : null },
-      poids: { avant, derniere, delta: dPoids },
+      poids: { avant, derniere, delta: dPoids, parMoyenne, moySem },
       activite: {
         seances: detail.filter((d) => d.seance).length,
         prevues: (p.jours_sport || [1, 3, 5]).length,
@@ -162,7 +166,7 @@
       <div class="carte mise-en-avant">
         <div class="bilan">
           ${tuile("Poids", po.delta == null ? (po.derniere ? nb(po.derniere.poids) + " kg" : "—") : (po.delta <= 0 ? "−" : "+") + nb(Math.abs(po.delta)) + " kg",
-            po.derniere ? `pesée du ${dateFr(po.derniere.date, { weekday: "short", day: "numeric" })} : ${nb(po.derniere.poids)} kg` : "pas de pesée cette semaine", po.delta != null ? (po.delta <= 0 ? "vert" : "orange") : "")}
+            po.parMoyenne ? `moyenne de ${po.moySem.n} pesées : ${nb(po.moySem.val)} kg, vs semaine d'avant` : po.derniere ? `pesée du ${dateFr(po.derniere.date, { weekday: "short", day: "numeric" })} : ${nb(po.derniere.poids)} kg` : "pas de pesée cette semaine", po.delta != null ? (po.delta <= 0 ? "vert" : "orange") : "")}
           ${tuile("Solde calories", e.jours ? signeK(-e.deficit) : "—", e.jours ? `≈ ${e.kgTheorique <= 0 ? "−" : "+"}${nb(Math.abs(e.kgTheorique))} kg théorique` : "repas à noter", e.jours ? (e.deficit >= 0 ? "vert" : "orange") : "")}
         </div>
         <p style="margin:10px 2px 0">${verdict}</p>

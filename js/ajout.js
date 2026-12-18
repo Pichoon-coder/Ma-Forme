@@ -116,7 +116,7 @@
         etat.pesees = await DB.listerPesees();
         const ecart = s.actuel - d.poids;
         fermer();
-        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée !` : ecart < 0 ? "Pesée enregistrée. Une semaine ne fait pas la tendance, on continue." : "Pesée enregistrée.");
+        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée !` : ecart < 0 ? "Pesée enregistrée. Un jour ne fait pas la tendance (eau, sel) : c'est la moyenne sur 7 jours qui compte." : "Pesée enregistrée.");
         A().router();
       } catch (err) { toast("Erreur : " + err.message, 5000); }
     };
