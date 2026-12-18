@@ -145,8 +145,9 @@ grant select, insert, update, delete on public.abonnements_push to authenticated
 -- ---------- Planificateur : appelle la fonction « rappels » toutes les 5 min ----------
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
-select cron.unschedule('rappels-ma-forme') where exists (select 1 from cron.job where jobname = 'rappels-ma-forme');
-select cron.schedule('rappels-ma-forme', '*/5 * * * *', $job$
+select cron.unschedule('rappels-ma-forme') where exists (select 1 from cron.job where jobname = 'rappels-ma-forme');  -- ancien nom
+select cron.unschedule('rappels-bascule') where exists (select 1 from cron.job where jobname = 'rappels-bascule');
+select cron.schedule('rappels-bascule', '*/5 * * * *', $job$
   select net.http_post(
     url := 'https://maebasyyfdueqtzkonie.supabase.co/functions/v1/rappels',   -- ★2 adresse de ton projet
     headers := jsonb_build_object('Content-Type', 'application/json',
@@ -367,8 +368,9 @@ alter table public.sante_jour add column if not exists source text;
 
 -- Synchro automatique à 23 h 59 heure de Paris (21 h 59 et 22 h 59 UTC :
 -- la fonction ne garde que l'appel qui tombe à 23 h, été comme hiver)
-select cron.unschedule('garmin-ma-forme') where exists (select 1 from cron.job where jobname = 'garmin-ma-forme');
-select cron.schedule('garmin-ma-forme', '59 21,22 * * *', $job$
+select cron.unschedule('garmin-ma-forme') where exists (select 1 from cron.job where jobname = 'garmin-ma-forme');  -- ancien nom
+select cron.unschedule('garmin-bascule') where exists (select 1 from cron.job where jobname = 'garmin-bascule');
+select cron.schedule('garmin-bascule', '59 21,22 * * *', $job$
   select net.http_post(
     url := 'https://maebasyyfdueqtzkonie.supabase.co/functions/v1/garmin',   -- ★2 adresse de ton projet
     headers := jsonb_build_object('Content-Type', 'application/json',

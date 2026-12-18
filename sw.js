@@ -88,11 +88,11 @@ function cleCache(req) {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { corps: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.titre || "Ma Forme", {
+  e.waitUntil(self.registration.showNotification(d.titre || "Bascule", {
     body: d.corps || "",
     icon: "icone-180.png",
     badge: "icone-180.png",
-    tag: d.tag || "ma-forme",
+    tag: d.tag || "bascule",
     data: { url: d.url || "./" },
   }));
 });

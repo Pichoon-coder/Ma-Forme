@@ -1,4 +1,4 @@
-# Bascule (Ma Forme) — suivi du poids et programme sportif
+# Bascule — suivi du poids et programme sportif
 
 Appli web gratuite (téléphone et ordinateur) avec connexion par e-mail et mot de passe :
 suivi du poids, programme sportif, repas et calories, rappels par notification et import
@@ -28,7 +28,7 @@ notifications ne marchent pas.
 ## 1. Mettre le code sur GitHub
 
 1. Crée un compte gratuit sur https://github.com
-2. Crée un dépôt : **New repository** → nom `ma-forme` → **Public** → *Create*.
+2. Crée un dépôt : **New repository** → nom `bascule` → **Public** → *Create*.
    (GitHub Pages gratuit exige un dépôt public. Seul le code est visible ; tes données, elles,
    sont dans Supabase et protégées par mot de passe.)
 3. Envoie les fichiers dans le dépôt : sur github.com, *Add file* → *Upload files*, puis glisse
@@ -37,7 +37,7 @@ notifications ne marchent pas.
 ## 2. Mettre l'appli en ligne (GitHub Pages)
 
 Dans le dépôt : **Settings → Pages → Branch : `main` / `(root)` → Save**.
-Après une minute, l'appli est disponible à l'adresse `https://TON-PSEUDO.github.io/ma-forme/`.
+Après une minute, l'appli est disponible à l'adresse `https://TON-PSEUDO.github.io/bascule/`.
 
 Sur iPhone : ouvre l'adresse dans Safari → *Partager* → **Sur l'écran d'accueil**. L'appli
 s'ouvre alors comme une vraie appli (c'est aussi obligatoire pour recevoir les notifications).
