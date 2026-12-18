@@ -32,7 +32,7 @@ async function clesVapid() {
     const { error } = await sb.from("reglages_prives").upsert([{ cle: "vapid_public", valeur: pub }, { cle: "vapid_prive", valeur: priv }]);
     if (error) throw new Error("Enregistrement des clés impossible : " + error.message);
   }
-  webpush.setVapidDetails("mailto:rappels@ma-forme.app", pub, priv);
+  webpush.setVapidDetails("mailto:rappels@bascule.app", pub, priv);
   return pub;
 }
 
@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
     const { data } = await sb.auth.getUser(jeton);
     if (!data?.user) return json({ erreur: "non connecté" }, 401);
     const erreurs: string[] = [];
-    const n = await envoyer(data.user.id, { titre: "🔔 Test réussi", corps: "Les rappels de Ma Forme arriveront ici.", url: "./#profil", tag: "test" }, erreurs);
+    const n = await envoyer(data.user.id, { titre: "🔔 Test réussi", corps: "Les rappels de Bascule arriveront ici.", url: "./#profil", tag: "test" }, erreurs);
     return json({ appareils: n, erreurs });
   } catch (e) {
     console.error(e);

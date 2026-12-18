@@ -289,7 +289,7 @@
       // titre et boutons sur l'écran verrouillé
       if (!("mediaSession" in navigator)) return;
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: this.etape?.nom || "Séance", artist: "Ma Forme — " + (this.infos.titre || "Chrono"), album: this.etape?.info || "" });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: this.etape?.nom || "Séance", artist: "Bascule — " + (this.infos.titre || "Chrono"), album: this.etape?.info || "" });
         navigator.mediaSession.setActionHandler("play", () => this.demarrer());
         navigator.mediaSession.setActionHandler("pause", () => this.pause());
         navigator.mediaSession.setActionHandler("nexttrack", () => this.suivant());

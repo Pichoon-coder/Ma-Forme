@@ -185,7 +185,13 @@
   //  MODE DÉMO (localStorage)
   // ------------------------------------------------------------------
   function creerDemo() {
-    const K = "maforme_demo";
+    const K = "bascule_demo";
+    // Ancien nom (avant le renommage en Bascule) : on récupère les données de démo une seule fois
+    for (const suffixe of ["", "_session"]) {
+      const ancien = localStorage.getItem("maforme_demo" + suffixe);
+      if (ancien !== null && localStorage.getItem(K + suffixe) === null) localStorage.setItem(K + suffixe, ancien);
+      localStorage.removeItem("maforme_demo" + suffixe);
+    }
     const lire = () => JSON.parse(localStorage.getItem(K) || '{"comptes":{},"donnees":{}}');
     const ecrire = (x) => localStorage.setItem(K, JSON.stringify(x));
     const sessionKey = K + "_session";
