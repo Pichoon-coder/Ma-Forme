@@ -95,12 +95,13 @@ async function tournee() {
       await sb.from("profils").update({ rappel_sport_envoye: t.date }).eq("id", p.id);
     }
 
-    // --- Pesée
-    if (p.rappel_pesee && t.jour === Number(p.jour_pesee) && p.rappel_pesee_envoye !== t.date
-        && dansLaFenetre(t.minutes, enMinutes(p.rappel_pesee_heure))) {
+    // --- Pesée : tous les jours, à l'heure choisie pour ce jour-là (vide = pas de rappel ce jour)
+    const hp = p.rappel_pesee_heures && String(t.jour) in p.rappel_pesee_heures ? p.rappel_pesee_heures[String(t.jour)] : p.rappel_pesee_heure;
+    if (p.rappel_pesee && hp && p.rappel_pesee_envoye !== t.date
+        && dansLaFenetre(t.minutes, enMinutes(hp))) {
       const { data: pesee } = await sb.from("pesees").select("id").eq("user_id", p.id).eq("date", t.date).maybeSingle();
       if (!pesee) {
-        await envoyer(p.id, { titre: "⚖️ Jour de pesée", corps: "À jeun, après être passé aux toilettes. Note ton poids dans l'appli !", url: "./#poids", tag: "pesee" });
+        await envoyer(p.id, { titre: "⚖️ Pesée du matin", corps: "À jeun, après être passé aux toilettes. Note ton poids : c'est la moyenne de la semaine qui compte !", url: "./#poids", tag: "pesee" });
         bilan.push(`pesée → ${p.prenom}`);
       }
       await sb.from("profils").update({ rappel_pesee_envoye: t.date }).eq("id", p.id);

@@ -54,24 +54,24 @@
     const dernier = pts[pts.length - 1];
     const depart = Number(p.poids_depart), objectif = Number(p.poids_objectif), actuel = dernier.poids;
     const perdu = depart - actuel;
-    const semaines = Math.max(joursEntre(p.date_depart, dernier.date) / 7, 0);
-    const rythme = semaines >= 1 ? perdu / semaines : null;
+    // Pesée quotidienne : le poids d'un jour bouge avec l'eau et le sel, la tendance se lit
+    // sur la moyenne des 7 derniers jours (dès 3 pesées dans la fenêtre)
+    const fen = pts.filter((x) => !x.depart && x.date > ajouterJours(dernier.date, -7));
+    const moy7 = fen.length >= 3 ? fen.reduce((t, x) => t + x.poids, 0) / fen.length : null;
+    const refDate = moy7 != null ? ajouterJours(dernier.date, -3) : dernier.date;
+    const semaines = Math.max(joursEntre(p.date_depart, refDate) / 7, 0);
+    const rythme = semaines >= 1 ? (depart - (moy7 ?? actuel)) / semaines : null;
     const reste = actuel - objectif;
     const progression = depart > objectif ? Math.min(100, Math.max(0, (perdu / (depart - objectif)) * 100)) : 0;
     let dateObjectif = null;
     if (rythme > 0.05 && reste > 0) dateObjectif = ajouterJours(dernier.date, Math.round((reste / rythme) * 7));
     const imc = P.imc(actuel, p.taille_cm);
-    return { pts, dernier, depart, objectif, actuel, perdu, pourcent: (perdu / depart) * 100, semaines, rythme, reste, progression, dateObjectif, imc, imcDepart: P.imc(depart, p.taille_cm) };
+    return { pts, dernier, depart, objectif, actuel, moy7, nbMoy7: fen.length, perdu, pourcent: (perdu / depart) * 100, semaines, rythme, reste, progression, dateObjectif, imc, imcDepart: P.imc(depart, p.taille_cm) };
   }
+  // Pesée tous les matins : aujourd'hui tant qu'elle n'est pas notée, sinon demain
   function prochainePesee() {
-    const j = Number(etat.profil.jour_pesee ?? 1), auj = aujourdhui();
-    const deja = etat.pesees.some((x) => x.date === auj);
-    let d = auj;
-    for (let i = 0; i < 8; i++) {
-      const cand = ajouterJours(auj, i);
-      if (new Date(cand + "T12:00:00").getDay() === j && !(i === 0 && deja)) { d = cand; break; }
-    }
-    return d;
+    const auj = aujourdhui();
+    return etat.pesees.some((x) => x.date === auj) ? ajouterJours(auj, 1) : auj;
   }
   function badges(s) {
     const liste = [];
@@ -407,7 +407,7 @@
       poids: mPoids && `<a class="carte carte-lien petite-carte" href="#poids">
           <div class="ligne-ico"><div class="ico-tuile petite t-indigo">${I("scale", 20)}</div><div><div class="doux">Poids</div><b>${nb(s.actuel)} kg</b></div></div>
           ${dPoids == null ? `<div class="doux" style="margin-top:10px">objectif ${nb(s.objectif)} kg</div>` : `<div class="${dPoids <= 0 ? "vert-gras" : "orange-gras"}">${dPoids <= 0 ? "▼" : "▲"} ${nb(Math.abs(dPoids))} kg</div>`}
-          <div class="doux" style="margin-top:2px">${peseeAujourdhui ? "pesée aujourd'hui" : der.date === auj ? "pesé aujourd'hui" : "depuis la pesée d'avant"}</div>
+          <div class="doux" style="margin-top:2px">${peseeAujourdhui ? "pesée à faire ce matin" : der.date === auj ? "pesé aujourd'hui" : "depuis la pesée d'avant"}</div>
         </a>`,
       ...((mRepas || mCal) ? window.Coach.blocs() : {}),
       journee: (mRepas || mCal || mSport) && `<div class="titre-section"><h2>Ma journée</h2>${mRepas ? `<a href="#menus-semaine">Voir la semaine ›</a>` : ""}</div>
@@ -425,7 +425,7 @@
     }
     if (!ordre.includes("poids") && mPoids) html += alertesPoids();
     function alertesPoids() {
-      return `${peseeAujourdhui ? `<div class="carte ligne-ico"><div class="ico-tuile t-indigo">${I("scale", 22)}</div><div style="flex:1"><b>C'est le jour de la pesée</b><div class="doux">Le matin à jeun, avant le petit-déjeuner.</div></div><button class="bouton petit" id="peser" style="flex:none">Me peser</button></div>` : ""}
+      return `${peseeAujourdhui ? `<div class="carte ligne-ico"><div class="ico-tuile t-indigo">${I("scale", 22)}</div><div style="flex:1"><b>Pesée du matin</b><div class="doux">À jeun, avant le petit-déjeuner. Chaque jour, c'est la moyenne qui compte.</div></div><button class="bouton petit" id="peser" style="flex:none">Me peser</button></div>` : ""}
       ${rapide ? `<div class="alerte">Ta perte moyenne dépasse ${nb(C.rythmeMaxConseille)} kg/semaine. C'est motivant, mais pense à en parler à ton médecin pour préserver ta masse musculaire.</div>` : ""}`;
     }
     ecran.innerHTML = `${html}
@@ -662,12 +662,11 @@
     }
     if (seancesSem >= joursSport.length) serieSport++;
     let seriePesee = 0;
-    for (let l = peseeAujourdhui || !etat.pesees.some((x) => x.date >= lundi) ? ajouterJours(lundi, -7) : lundi; ; l = ajouterJours(l, -7)) {
-      if (!etat.pesees.some((x) => x.date >= l && x.date <= ajouterJours(l, 6))) break; seriePesee++;
-    }
+    const datesPesee = new Set(etat.pesees.map((x) => x.date));
+    for (let j = peseeAujourdhui ? ajouterJours(auj, -1) : auj; datesPesee.has(j); j = ajouterJours(j, -1)) seriePesee++;
     const ligne = (t, v) => `<div class="serie"><span>${t}</span><b>${v}</b></div>`;
     $("#series").innerHTML = (sansRepas ? "" : ligne("Repas notés d'affilée", `${serieRepas} jour${serieRepas > 1 ? "s" : ""}`)) +
-      ligne("Semaines de sport complètes", serieSport) + ligne("Pesées sans oubli", `${seriePesee} semaine${seriePesee > 1 ? "s" : ""}`);
+      ligne("Semaines de sport complètes", serieSport) + ligne("Pesées d'affilée", `${seriePesee} jour${seriePesee > 1 ? "s" : ""}`);
   }
 
   // ================================================================
@@ -695,7 +694,7 @@
       <div class="carte mise-en-avant">
         <div class="doux">Perdu depuis le ${dateFr(p.date_depart)}</div>
         <div class="grand">${s.perdu >= 0 ? "−" : "+"}${nb(Math.abs(s.perdu))} kg</div>
-        <div>${nb(s.actuel)} kg · IMC ${nb(s.imc)} · ${s.rythme == null ? "rythme à venir" : signe(-s.rythme, 2) + " kg/sem."}</div>
+        <div>${nb(s.actuel)} kg${s.moy7 != null ? ` · moyenne 7 j : <b>${nb(s.moy7)} kg</b>` : ""} · IMC ${nb(s.imc)} · ${s.rythme == null ? "rythme à venir" : signe(-s.rythme, 2) + " kg/sem."}</div>
         <div class="barre"><div style="width:${s.progression}%"></div></div>
         <div class="doux">${nb(s.progression, 0)} % du chemin vers ${nb(s.objectif)} kg${s.dateObjectif ? ` · à ce rythme : ${dateFr(s.dateObjectif, { month: "long", year: "numeric" })}` : ""}</div>
         ${etape ? `<div class="etape">Prochaine étape : <b>${etape.nom}</b> · encore <b>${nb(s.actuel - etape.poids)} kg</b>${s.rythme > 0.05 ? `, vers le ${dateFr(ajouterJours(s.dernier.date, Math.round(((s.actuel - etape.poids) / s.rythme) * 7)), { day: "numeric", month: "long" })}` : ""}</div>` : ""}
@@ -713,13 +712,13 @@
         <label>Tour de taille (cm) — facultatif</label>
         <input type="number" name="tour_taille" step="0.5" min="40" max="250" inputmode="decimal">
         <button class="bouton">Enregistrer</button>
-        <p class="doux" style="margin-bottom:0">Jour de pesée : <b>${JOURS[p.jour_pesee ?? 1].toLowerCase()}</b>, le matin à jeun après être passé aux toilettes, pour comparer ce qui est comparable. Modifiable dans Profil.</p>
+        <p class="doux" style="margin-bottom:0">Pèse-toi chaque matin, à jeun après être passé aux toilettes. D'un jour à l'autre le poids peut bouger de ±1 kg (eau, sel, repas de la veille) : c'est la moyenne sur 7 jours qui montre la vraie tendance.</p>
       </form>
 
-      <h2>Historique semaine par semaine</h2>
+      <h2>Historique des pesées</h2>
       <div class="carte tableau">
         <table>
-          <thead><tr><th>Sem.</th><th>Poids</th><th>vs sem.<br>préc.</th><th>vs<br>départ</th><th>IMC</th><th></th></tr></thead>
+          <thead><tr><th>Sem.</th><th>Poids</th><th>vs pesée<br>préc.</th><th>vs<br>départ</th><th>IMC</th><th></th></tr></thead>
           <tbody>${lignes}</tbody>
         </table>
       </div>`;
@@ -734,7 +733,7 @@
         await DB.ajouterPesee(d);
         etat.pesees = await DB.listerPesees();
         const ecart = s.actuel - d.poids;
-        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée !` : ecart < 0 ? "Pesée enregistrée. Une semaine ne fait pas la tendance, on continue." : "Pesée enregistrée.");
+        toast(ecart > 0 ? `Bravo ! −${nb(ecart)} kg depuis la dernière pesée !` : ecart < 0 ? "Pesée enregistrée. Un jour ne fait pas la tendance (eau, sel) : c'est la moyenne sur 7 jours qui compte." : "Pesée enregistrée.");
         router();
       } catch (err) { toast("Erreur : " + err.message); }
     };
@@ -1039,7 +1038,7 @@
   const SECTIONS_PROFIL = [
     { id: "objectifs", lien: "#objectifs", icone: "check", titre: "Mes objectifs", resume: (p) => MODULES.filter((m) => mod(m.id, p)).map((m) => ({ poids: "poids", sport: "sport", repas: "menus", cal: "calories" })[m.id]).join(", ") },
     { id: "infos", icone: "user", titre: "Mes informations", resume: (p) => [p.prenom, P.age(p.date_naissance) ? P.age(p.date_naissance) + " ans" : null, p.taille_cm ? p.taille_cm + " cm" : null].filter(Boolean).join(" · ") },
-    { id: "poids", icone: "scale", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée le ${JOURS[p.jour_pesee ?? 1].toLowerCase()}` },
+    { id: "poids", icone: "scale", titre: "Poids & objectif", resume: (p) => `Objectif ${nb(p.poids_objectif)} kg · pesée chaque matin` },
     { id: "programme", icone: "barbell", titre: "Programme sportif", resume: (p) => `${(p.jours_sport || []).length} jours/semaine · ${p.lieu === "salle" ? "salle" : "maison"} · ${P.NOMS_NIVEAU[P.niveauEffectif(p)]}` },
     { id: "calories", icone: "tools-kitchen-2", titre: "Calories", resume: (p) => ("objectif_kcal" in p || DB.modeDemo) ? `Objectif ${window.Calories.objectif(p, stats().actuel).valeur} kcal/jour` + (p.objectif_kcal ? " (perso)" : p.rythme_perte ? ` · ${String(p.rythme_perte).replace(".", ",")} kg/sem.` : " (auto)") : "À activer (mise à jour SQL)" },
     { id: "menus", icone: "chef-hat", titre: "Repas & goûts", resume: () => window.EcranMenus.resume() },
@@ -1198,6 +1197,8 @@
       `<label class="puce"><input type="${type}" name="${nom}" value="${v}" ${type === "radio" ? (String(valeurs) === String(v) ? "checked" : "") : coche(valeurs, v)}><span>${l}</span></label>`).join("")}</div><input type="hidden" name="_groupe" value="${nom}">`;
     const matos = (lieu, valeurs) => puces("materiel_" + lieu, window.MATERIEL.filter((m) => m.lieux.includes(lieu)).map((m) => [m.id, m.nom]), valeurs);
     const ordreJours = [1, 2, 3, 4, 5, 6, 0];
+    // heure du rappel de pesée pour un jour (0 = dimanche) : réglage par jour, sinon l'heure unique d'avant
+    const heurePesee = (p, j) => { const h = p.rappel_pesee_heures; return h && j in h ? (h[j] || "") : (p.rappel_pesee_heure || "08:00"); };
     const rappel = (nom, label, heureNom, heureDefaut) => `
       <div class="rappel-ligne">
         <label class="puce" style="flex:1"><input type="checkbox" name="${nom}" ${p[nom] ? "checked" : ""}><span>${label}</span></label>
@@ -1224,8 +1225,7 @@
         ${premiere ? `<label>Poids actuel (kg) — si tu as déjà commencé</label><input type="number" name="poids_actuel" step="0.1" inputmode="decimal">` : ""}
         <label>Objectif de poids (kg)</label><input type="number" name="poids_objectif" step="0.1" value="${p.poids_objectif || ""}" inputmode="decimal" required>
         <p class="doux" id="aide-objectif"></p>
-        <label>Jour de pesée</label>
-        ${puces("jour_pesee", ordreJours.map((j) => [j, JOURS_COURTS[j]]), p.jour_pesee, "radio")}
+        <p class="doux" style="margin-bottom:0">Pesée conseillée : chaque matin, à jeun. L'appli suit la moyenne sur 7 jours pour lisser les variations d'eau.</p>
       </div>` : ""}
 
       ${voir("programme") ? `<div class="carte">
@@ -1272,7 +1272,13 @@
       </div>
       <div class="carte">
         <h3 class="titre-ico">${I("scale")} Pesée</h3>
-        ${rappel("rappel_pesee", "Le jour de pesée", "rappel_pesee_heure", "08:00")}
+        <label class="puce"><input type="checkbox" name="rappel_pesee" ${p.rappel_pesee ? "checked" : ""}><span>Me rappeler de me peser chaque matin</span></label><input type="hidden" name="_bool" value="rappel_pesee">
+        <p class="doux" style="margin:8px 0 4px">Une heure pour chaque jour. Laisse vide un jour sans rappel.</p>
+        ${ordreJours.map((j) => `<div class="rappel-ligne">
+          <span style="flex:1">${JOURS[j]}</span>
+          <input type="time" name="rappel_pesee_h${j}" value="${heurePesee(p, j)}" aria-label="Heure de pesée le ${JOURS[j].toLowerCase()}" style="width:110px;flex:none">
+        </div>`).join("")}
+        <button type="button" class="lien" id="pesee-meme-heure" style="margin-top:6px">Mettre l'heure du lundi tous les jours</button>
       </div>
       <div class="carte">
         <h3 class="titre-ico">${I("tools-kitchen-2")} Repas</h3>
@@ -1323,6 +1329,11 @@
       majAide();
     }
     if (voir("rappels") && !premiere) blocNotifications();
+    $("#pesee-meme-heure") && ($("#pesee-meme-heure").onclick = () => {
+      const h = $("[name=rappel_pesee_h1]").value;
+      for (let j = 0; j < 7; j++) $(`[name=rappel_pesee_h${j}]`).value = h;
+      toast(h ? `Rappel de pesée à ${h} tous les jours. Pense à enregistrer.` : "Rappels de pesée vidés. Pense à enregistrer.");
+    });
 
     const form = $("#f-profil");
     if (form) boutonEnregistrer("f-profil", premiere ? "C'est parti !" : "Enregistrer");
@@ -1345,8 +1356,7 @@
       for (const n of bools) d[n] = !!f.get(n);
       // groupes de puces (cases et boutons radio)
       for (const g of groupes) {
-        if (g === "jour_pesee") d.jour_pesee = Number(f.get("jour_pesee") ?? 1);
-        else if (g === "lieu") d.lieu = f.get("lieu") || "maison";
+        if (g === "lieu") d.lieu = f.get("lieu") || "maison";
         else if (g === "duree_seance") d.duree_seance = Number(f.get("duree_seance") || 45);
         else if (g === "jours_sport") d.jours_sport = f.getAll("jours_sport").map(Number);
         else d[g] = f.getAll(g);
@@ -1355,6 +1365,11 @@
       const dep = d.poids_depart ?? Number(p.poids_depart), obj = d.poids_objectif ?? Number(p.poids_objectif);
       if (dep && obj && obj >= dep) return toast("L'objectif doit être inférieur au poids de départ.");
       if (avecRappels || premiere) d.fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
+      if (present("rappel_pesee_h1")) {
+        d.rappel_pesee_heures = {};
+        for (let j = 0; j < 7; j++) d.rappel_pesee_heures[j] = (f.get("rappel_pesee_h" + j) || "").trim();
+        d.rappel_pesee_heure = d.rappel_pesee_heures[1] || Object.values(d.rappel_pesee_heures).find(Boolean) || "08:00";
+      }
       if (section === "rappels") {
         // un changement d'heure le jour même reste pris en compte
         Object.assign(d, { rappel_sport_envoye: null, rappel_pesee_envoye: null });
